@@ -140,8 +140,8 @@ export function createHomeDataController({
             info.className = 'home-streak-info';
 
             const flame = document.createElement('span');
-            flame.className = 'flame';
-            flame.textContent = '🔥';
+            flame.className = 'flame-icon';
+            flame.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M13.5 2.5c.3 3.2-1.8 5.2-3.4 6.8-1.4 1.4-2.6 2.8-2.6 5.2 0 3 2.4 5.5 5.5 5.5s5.5-2.5 5.5-5.5c0-3.7-2.2-7.1-5-12zm-.5 15.5c-1.7 0-3-1.3-3-3 0-1.1.6-2 1.4-2.8.8-.8 1.6-1.7 1.9-3.1 1.3 2 2.7 3.9 2.7 5.9 0 1.7-1.3 3-3 3z"/></svg>`;
 
             const count = document.createElement('span');
             count.className = 'streak-count';

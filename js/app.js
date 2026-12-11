@@ -221,7 +221,7 @@ function initApp() {
 
         if (homeGroupBadge) {
             if (groupCode) {
-                homeGroupBadge.textContent = `GRUPO ${groupCode} ✎`;
+                homeGroupBadge.textContent = `GRUPO ${groupCode}`;
                 homeGroupBadge.classList.remove('hidden');
             } else {
                 homeGroupBadge.classList.add('hidden');
@@ -843,7 +843,7 @@ function initApp() {
         btn.addEventListener('click', async () => {
             if (!homeInButton || homeInButton.classList.contains('checked-in')) return;
 
-            const selectedPace = btn.textContent.trim();
+            const selectedPace = btn.dataset.pace || btn.textContent.trim();
             closeHomeModal();
             setCheckedInState();
 

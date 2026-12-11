@@ -1,14 +1,19 @@
 /* ================================
-   GLOBAL VARIABLES & NORMALIZATION
+   GLOBAL DESIGN SYSTEM (NRC-INSPIRED)
    ================================ */
 :root {
-    --bg-primary: #000000;
-    --bg-card: #111111;
-    --bg-card-hover: #1A1A1A;
+    --font-display: 'Barlow Condensed', 'Inter', sans-serif;
+    --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --bg-primary: #0A0A0A;
+    --bg-card: #141416;
+    --bg-card-hover: #1C1C1F;
     --accent-volt: #CAFF33;
-    --text-main: #FFFFFF;
-    --text-secondary: #888888;
-    --border-subtle: #2C2C2E;
+    --accent-volt-dim: rgba(202, 255, 51, 0.12);
+    --text-main: #F5F5F7;
+    --text-secondary: #8E8E93;
+    --text-muted: #636366;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -30,10 +35,10 @@ body {
 }
 
 body {
-    font-family: 'Inter', 'SF Pro Display', 'Montserrat', sans-serif;
+    font-family: var(--font-ui);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    line-height: 1.5;
+    line-height: 1.45;
     position: fixed;
     inset: 0;
 }
@@ -42,19 +47,28 @@ body {
     color: var(--accent-volt);
 }
 
+.overline-label {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
 /* Routing / State Management */
 .spa-view {
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    max-width: 480px;
+    max-width: 460px;
     margin: 0 auto;
     position: absolute;
     top: 0;
     left: 50%;
     transform: translateX(-50%);
     opacity: 1;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.25s ease;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -88,18 +102,20 @@ body {
 }
 
 .loading-logo {
-    font-size: 2.5rem;
-    font-weight: 900;
-    letter-spacing: -1.5px;
+    font-family: var(--font-display);
+    font-size: 2.8rem;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.02em;
 }
 
 .loading-spinner {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    border: 3px solid #222222;
+    border: 2px solid rgba(255, 255, 255, 0.12);
     border-top-color: var(--accent-volt);
-    animation: spin 0.8s linear infinite;
+    animation: spin 0.75s linear infinite;
 }
 
 @keyframes spin {
@@ -108,22 +124,21 @@ body {
     }
 }
 
-/* Shared Group Badge */
+/* Shared Group Badge & Invite Pill */
 .group-badge {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background-color: rgba(202, 255, 51, 0.12);
+    background-color: var(--accent-volt-dim);
     color: var(--accent-volt);
-    border: 1px solid rgba(202, 255, 51, 0.3);
-    border-radius: 99px;
-    padding: 4px 12px;
-    font-family: inherit;
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 1px;
+    border: 1px solid rgba(202, 255, 51, 0.28);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-family: var(--font-ui);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    margin-bottom: 10px;
 }
 
 .group-badge-btn {
@@ -132,8 +147,8 @@ body {
 }
 
 .group-badge-btn:hover {
-    background-color: rgba(202, 255, 51, 0.2);
-    border-color: rgba(202, 255, 51, 0.55);
+    background-color: rgba(202, 255, 51, 0.18);
+    border-color: rgba(202, 255, 51, 0.5);
 }
 
 .group-badge-btn:active {
@@ -143,24 +158,23 @@ body {
 .invite-pill-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    background-color: #1A1A1A;
+    gap: 6px;
+    background-color: rgba(255, 255, 255, 0.06);
     color: var(--text-main);
-    border: 1px solid #333333;
-    border-radius: 99px;
-    padding: 4px 12px;
-    font-family: inherit;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-family: var(--font-ui);
     font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.4px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     cursor: pointer;
-    margin-bottom: 10px;
     transition: border-color 0.2s, background-color 0.2s, transform 0.15s;
 }
 
 .invite-pill-btn:hover {
-    border-color: var(--accent-volt);
-    background-color: #222222;
+    border-color: var(--border-strong);
+    background-color: rgba(255, 255, 255, 0.1);
 }
 
 .invite-pill-btn:active {
@@ -171,88 +185,78 @@ body {
 .nav-tabs-group {
     display: flex;
     align-items: center;
-    gap: 32px;
+    gap: 24px;
 }
 
 .nav-icon-btn {
-    position: absolute;
-    right: 24px;
-    top: calc(16px + var(--safe-top));
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: transparent;
-    border: none;
-    font-size: 1.25rem;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
     cursor: pointer;
-    opacity: 0.8;
-    transition: opacity 0.2s, transform 0.2s;
+    transition: background-color 0.2s, border-color 0.2s, transform 0.15s;
 }
 
-.nav-icon-btn.nav-icon-left {
-    left: 24px;
-    right: auto;
+.nav-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: var(--border-strong);
 }
 
-.nav-icon-btn:hover,
 .nav-icon-btn:active {
-    opacity: 1;
-    transform: scale(0.95);
+    transform: scale(0.94);
 }
 
 /* Global Toast */
 .global-toast {
     position: fixed;
-    top: calc(20px + var(--safe-top));
+    top: calc(16px + var(--safe-top));
     left: 50%;
     transform: translateX(-50%);
     max-width: calc(100vw - 32px);
     background-color: var(--accent-volt);
-    color: var(--bg-primary);
-    padding: 14px 24px;
-    border-radius: 100px;
-    font-weight: 800;
-    font-size: 0.875rem;
+    color: #0A0A0A;
+    padding: 12px 20px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
     z-index: 2000;
     text-align: center;
-    box-shadow: 0 8px 32px rgba(202, 255, 51, 0.25);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     opacity: 1;
     transition: opacity 0.25s ease;
 }
 
 .global-toast.toast-light {
     background-color: var(--text-main);
-    color: var(--bg-primary);
-    box-shadow: 0 8px 32px rgba(255, 255, 255, 0.2);
+    color: #0A0A0A;
 }
 
 .global-toast.toast-error {
-    background-color: #FF3B30;
-    color: var(--text-main);
-    box-shadow: 0 8px 32px rgba(255, 59, 48, 0.3);
+    background-color: #FF453A;
+    color: #FFFFFF;
 }
 
-/* Developer Tool (Top-left absolute, visible only in dev mode) */
+/* Developer Tool (only in localhost / ?dev=1) */
 .dev-trigger-btn {
     position: fixed;
     top: calc(8px + var(--safe-top));
     left: 8px;
-    background-color: #222222;
-    color: #999999;
-    border: 1px solid #333333;
+    background-color: rgba(20, 20, 22, 0.9);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-subtle);
     padding: 4px 8px;
-    font-size: 0.65rem;
-    border-radius: 4px;
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    border-radius: 6px;
     z-index: 1500;
     cursor: pointer;
     font-family: monospace;
-    opacity: 0.7;
-}
-
-.dev-trigger-btn:hover {
-    opacity: 1;
 }
 
 /* Reward View */
@@ -260,17 +264,27 @@ body {
     background-color: var(--bg-primary);
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: calc(24px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
+    gap: 18px;
+    padding: calc(24px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
+}
+
+.reward-header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
 }
 
 .reward-title {
-    font-size: 2rem;
-    font-weight: 900;
-    color: var(--accent-volt);
+    font-family: var(--font-display);
+    font-size: 2.3rem;
+    font-weight: 800;
+    font-style: italic;
+    color: var(--text-main);
     text-transform: uppercase;
-    letter-spacing: -1px;
-    text-align: center;
+    letter-spacing: 0.02em;
+    line-height: 1;
 }
 
 .reward-card {
@@ -278,7 +292,7 @@ body {
     flex: 1;
     min-height: 0;
     background-color: var(--bg-card);
-    border-radius: 20px;
+    border-radius: 22px;
     overflow: hidden;
     border: 1px solid var(--border-subtle);
 }
@@ -299,6 +313,5 @@ body {
 #rewardRevealBtn,
 #rewardBackBtn {
     width: 100%;
-    margin-top: 0;
-    margin-bottom: 0;
+    margin: 0;
 }

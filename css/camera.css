@@ -1,13 +1,13 @@
 /* ================================
-   VIEW 2: CAMERA (ROULETTE)
+   VIEW 2: CAMERA (NRC HUD)
    ================================ */
 #view-camera {
-    background-color: #111111;
+    background-color: #0A0A0A;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    padding: calc(20px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
+    padding: calc(18px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
 }
 
 #camVideoFeed {
@@ -31,45 +31,50 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background-color: rgba(0, 0, 0, 0.55);
-    padding: 8px 16px;
-    border-radius: 100px;
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background-color: rgba(10, 10, 10, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 6px 14px;
+    border-radius: 999px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 
 .cam-pulsing-circle {
-    width: 12px;
-    height: 12px;
-    background-color: #FF3333;
+    width: 8px;
+    height: 8px;
+    background-color: #FF453A;
     border-radius: 50%;
     animation: pulse 1s infinite alternate;
 }
 
 @keyframes pulse {
     from {
-        opacity: 0.4;
-        transform: scale(0.9);
+        opacity: 0.35;
+        transform: scale(0.85);
     }
 
     to {
         opacity: 1;
-        transform: scale(1.1);
+        transform: scale(1.15);
     }
 }
 
 .cam-countdown-text {
-    font-size: 1.25rem;
-    font-weight: 800;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 700;
     color: var(--text-main);
+    letter-spacing: 0.04em;
     font-variant-numeric: tabular-nums;
 }
 
 .cam-logo {
-    font-size: 1.5rem;
-    font-weight: 900;
-    letter-spacing: -1px;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
 }
 
 .cam-logo-accent {
@@ -77,29 +82,32 @@
 }
 
 .cam-close-btn {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
-    border: none;
-    background-color: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(10, 10, 10, 0.65);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     color: var(--text-main);
-    font-size: 1.1rem;
-    font-weight: 700;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: transform 0.15s;
+}
+
+.cam-close-btn:active {
+    transform: scale(0.92);
 }
 
 .cam-viewfinder {
     position: absolute;
-    top: 50%;
+    top: 48%;
     left: 50%;
     transform: translate(-50%, -50%);
     width: 82%;
-    height: 58%;
+    height: 56%;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -109,60 +117,67 @@
 
 .cam-bracket {
     position: absolute;
-    width: 40px;
-    height: 40px;
-    border-color: rgba(255, 255, 255, 0.55);
+    width: 28px;
+    height: 28px;
+    border-color: rgba(255, 255, 255, 0.45);
     border-style: solid;
 }
 
 .cam-bracket.top-l {
     top: 0;
     left: 0;
-    border-width: 3px 0 0 3px;
+    border-width: 2px 0 0 2px;
+    border-top-left-radius: 6px;
 }
 
 .cam-bracket.top-r {
     top: 0;
     right: 0;
-    border-width: 3px 3px 0 0;
+    border-width: 2px 2px 0 0;
+    border-top-right-radius: 6px;
 }
 
 .cam-bracket.bot-l {
     bottom: 0;
     left: 0;
-    border-width: 0 0 3px 3px;
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 6px;
 }
 
 .cam-bracket.bot-r {
     bottom: 0;
     right: 0;
-    border-width: 0 3px 3px 0;
+    border-width: 0 2px 2px 0;
+    border-bottom-right-radius: 6px;
 }
 
 .cam-mission-overlay {
-    background-color: rgba(0, 0, 0, 0.65);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border-radius: 24px;
-    padding: 16px 24px;
+    background-color: rgba(10, 10, 10, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-radius: 18px;
+    padding: 14px 20px;
     text-align: center;
-    max-width: 90%;
+    max-width: 88%;
 }
 
 .cam-mission-title {
+    font-family: var(--font-display);
     color: var(--accent-volt);
-    font-size: 1.125rem;
-    font-weight: 900;
-    margin-bottom: 4px;
+    font-size: 1.35rem;
+    font-weight: 800;
+    font-style: italic;
+    margin-bottom: 2px;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.04em;
 }
 
 .cam-mission-text {
     color: var(--text-main);
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.3;
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.35;
 }
 
 .cam-bottom-controls {
@@ -171,29 +186,29 @@
     align-items: center;
     z-index: 10;
     position: relative;
-    padding-bottom: 8px;
+    padding-bottom: 6px;
 }
 
 .cam-icon-btn {
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.16);
     color: var(--text-main);
-    font-size: 1.5rem;
     cursor: pointer;
     width: 48px;
     height: 48px;
     display: flex;
     justify-content: center;
     align-items: center;
-    background-color: rgba(255, 255, 255, 0.14);
+    background-color: rgba(10, 10, 10, 0.55);
     border-radius: 50%;
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    transition: background-color 0.2s, transform 0.15s;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: background-color 0.2s, border-color 0.2s, transform 0.15s;
 }
 
 .cam-icon-btn.active {
     background-color: var(--accent-volt);
-    color: #000000;
+    border-color: var(--accent-volt);
+    color: #0A0A0A;
 }
 
 .cam-icon-btn:active {
@@ -204,17 +219,17 @@
     width: 80px;
     height: 80px;
     border-radius: 50%;
-    border: 4px solid var(--text-main);
+    border: 3px solid var(--text-main);
     background: transparent;
     display: flex;
     justify-content: center;
     align-items: center;
     cursor: pointer;
-    transition: transform 0.1s, opacity 0.2s;
+    transition: transform 0.12s, opacity 0.2s;
 }
 
 .cam-shutter-btn:active {
-    transform: scale(0.94);
+    transform: scale(0.93);
 }
 
 .cam-shutter-btn:disabled {
@@ -246,7 +261,8 @@
 .cam-system-overlay {
     position: absolute;
     inset: 0;
-    background-color: rgba(0, 0, 0, 0.9);
+    background-color: rgba(10, 10, 10, 0.88);
+    backdrop-filter: blur(8px);
     z-index: 40;
     display: flex;
     justify-content: center;
@@ -260,9 +276,10 @@
 }
 
 .cam-system-overlay p {
-    font-size: 1.5rem;
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: -0.5px;
-    line-height: 1.4;
+    font-family: var(--font-display);
+    font-size: 1.8rem;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.06em;
+    color: var(--accent-volt);
 }

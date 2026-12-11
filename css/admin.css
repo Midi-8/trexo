@@ -1,5 +1,5 @@
 /* ================================
-   VIEW 5: ADMIN (PAINEL DO CAPITÃO)
+   VIEW 5: ADMIN (COACH DASHBOARD)
    ================================ */
 #view-admin {
     background-color: var(--bg-primary);
@@ -15,23 +15,32 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: calc(16px + var(--safe-top)) 24px 16px;
-    min-height: calc(64px + var(--safe-top));
+    padding: calc(14px + var(--safe-top)) 20px 12px;
+    min-height: calc(60px + var(--safe-top));
 }
 
 .admin-back-btn {
-    background: transparent;
-    border: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
     color: var(--text-main);
-    font-size: 1.5rem;
     cursor: pointer;
-    padding: 4px 8px 4px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s, transform 0.15s;
+}
+
+.admin-back-btn:active {
+    transform: scale(0.94);
 }
 
 .admin-header-title {
-    font-size: 0.875rem;
-    font-weight: 800;
-    letter-spacing: 2px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
     color: var(--text-main);
     text-transform: uppercase;
     position: absolute;
@@ -42,36 +51,40 @@
 
 .admin-logout-btn {
     background: transparent;
-    border: 1px solid #333333;
-    border-radius: 99px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
     color: var(--text-secondary);
-    font-family: inherit;
-    font-size: 0.75rem;
-    font-weight: 700;
-    padding: 6px 12px;
+    font-family: var(--font-ui);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 7px 14px;
     cursor: pointer;
     transition: color 0.2s, border-color 0.2s;
 }
 
 .admin-logout-btn:hover {
     color: var(--text-main);
-    border-color: #666666;
+    border-color: var(--border-strong);
 }
 
 .admin-content-area {
-    padding: 8px 24px 24px;
+    padding: 8px 20px 24px;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 20px;
     flex-grow: 1;
 }
 
 .admin-overview-card {
-    background-color: #1A1A1A;
+    background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: 20px;
-    padding: 28px 24px;
+    border-radius: 22px;
+    padding: 24px 20px;
     text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
 }
 
 .admin-overview-badges {
@@ -83,58 +96,67 @@
 }
 
 .admin-card-title {
-    font-size: 1.5rem;
-    font-weight: 900;
-    margin-bottom: 8px;
-    letter-spacing: -0.5px;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
 }
 
 .admin-card-number {
-    font-size: 4rem;
-    font-weight: 900;
-    line-height: 1;
-    letter-spacing: -2px;
+    font-family: var(--font-display);
+    font-size: 4.5rem;
+    font-weight: 800;
+    font-style: italic;
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums;
     color: var(--accent-volt);
 }
 
 .admin-card-subtitle {
-    font-size: 0.75rem;
+    font-size: 0.68rem;
     font-weight: 700;
     color: var(--text-secondary);
-    letter-spacing: 1px;
-    margin-top: 6px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
 }
 
 .admin-pace-section {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 22px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
     gap: 16px;
 }
 
 .admin-section-title {
-    font-size: 0.875rem;
-    font-weight: 800;
-    color: var(--accent-volt);
-    letter-spacing: 1px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    letter-spacing: 0.14em;
     text-transform: uppercase;
 }
 
 .admin-pace-item {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
 }
 
 .admin-pace-header {
     display: flex;
     justify-content: space-between;
-    font-size: 0.875rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: var(--text-main);
 }
 
 .admin-pace-count {
     color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
 }
 
 .admin-pace-item.active-pace .admin-pace-header span {
@@ -143,27 +165,25 @@
 
 .admin-progress-bg {
     width: 100%;
-    height: 8px;
-    background-color: #222222;
-    border-radius: 99px;
+    height: 5px;
+    background-color: rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
     overflow: hidden;
 }
 
 .admin-progress-fill {
     height: 100%;
     width: 0%;
-    border-radius: 99px;
-    transition: width 0.35s ease;
+    border-radius: 999px;
+    transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .admin-pace-names {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    line-height: 1.4;
-    margin-top: 2px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    line-height: 1.35;
 }
 
-/* Progress Bar Colors */
 .fill-coelho {
     background-color: var(--text-main);
 }
@@ -177,24 +197,18 @@
 }
 
 .fill-caminhada {
-    background-color: #555555;
+    background-color: #555558;
 }
 
-.admin-bottom-action {
-    width: 100%;
-    padding: 0 24px calc(24px + var(--safe-bottom));
-    margin-top: auto;
-    z-index: 10;
-}
-
+/* Captain Training Editor */
 .admin-training-card {
-    background-color: #141414;
+    background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: 20px;
+    border-radius: 22px;
     padding: 20px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
 }
 
 .admin-input-row {
@@ -205,13 +219,15 @@
 
 .admin-input {
     width: 100%;
-    background-color: #0D0D0D;
-    border: 1px solid #333333;
-    border-radius: 10px;
-    padding: 12px 14px;
+    height: 46px;
+    background-color: #0D0D0F;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 0 14px;
     color: var(--text-main);
-    font-family: inherit;
-    font-size: 0.9rem;
+    font-family: var(--font-ui);
+    font-size: 0.86rem;
+    font-weight: 500;
     outline: none;
     transition: border-color 0.2s;
 }
@@ -222,22 +238,24 @@
 
 .admin-secondary-btn {
     width: 100%;
+    height: 46px;
+    margin-top: 4px;
     background-color: transparent;
     color: var(--accent-volt);
-    border: 1.5px solid var(--accent-volt);
-    border-radius: 99px;
-    padding: 12px;
-    font-family: inherit;
-    font-size: 0.85rem;
-    font-weight: 800;
-    letter-spacing: 0.5px;
+    border: 1px solid rgba(202, 255, 51, 0.45);
+    border-radius: 999px;
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     cursor: pointer;
     transition: background-color 0.2s, color 0.2s;
 }
 
 .admin-secondary-btn:active {
     background-color: var(--accent-volt);
-    color: #000000;
+    color: #0A0A0A;
 }
 
 .admin-secondary-btn:disabled {
@@ -245,19 +263,27 @@
     cursor: not-allowed;
 }
 
+.admin-bottom-action {
+    width: 100%;
+    padding: 10px 20px calc(22px + var(--safe-bottom));
+    margin-top: auto;
+    z-index: 10;
+}
+
 .admin-massive-cta {
     width: 100%;
     background-color: var(--accent-volt);
-    color: var(--bg-primary);
+    color: #0A0A0A;
     border: none;
-    border-radius: 99px;
-    padding: 18px 0;
+    border-radius: 999px;
+    padding: 16px 20px;
     cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    transition: transform 0.2s, opacity 0.2s;
+    gap: 2px;
+    transition: transform 0.15s, opacity 0.2s;
 }
 
 .admin-massive-cta:active {
@@ -270,18 +296,20 @@
 }
 
 .admin-cta-title {
-    font-family: inherit;
-    font-size: 1.5rem;
-    font-weight: 900;
+    font-family: var(--font-display);
+    font-size: 1.55rem;
+    font-weight: 800;
+    font-style: italic;
     text-transform: uppercase;
-    letter-spacing: -0.5px;
-    line-height: 1.2;
+    letter-spacing: 0.04em;
+    line-height: 1;
 }
 
 .admin-cta-subtitle {
-    font-family: inherit;
-    font-size: 0.65rem;
-    font-weight: 800;
-    letter-spacing: 1px;
-    opacity: 0.8;
+    font-family: var(--font-ui);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.72;
 }

@@ -1,5 +1,5 @@
 /* ================================
-   VIEW 4: FEED (FY)
+   VIEW 4: FEED (FY — NRC EDITORIAL)
    ================================ */
 #view-feed {
     background-color: var(--bg-primary);
@@ -16,9 +16,9 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: calc(16px + var(--safe-top)) 24px 16px;
-    min-height: calc(64px + var(--safe-top));
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, transparent 100%);
+    padding: calc(14px + var(--safe-top)) 20px 16px;
+    min-height: calc(60px + var(--safe-top));
+    background: linear-gradient(to bottom, rgba(10, 10, 10, 0.78) 0%, transparent 100%);
     z-index: 20;
     pointer-events: none;
 }
@@ -47,73 +47,76 @@
     background-position: center;
 }
 
-.feed-bg-1 {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url('https://images.unsplash.com/photo-1552674605-15cff6f030cc?q=80&w=1080&auto=format&fit=crop');
-}
-
-.feed-bg-2 {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url('https://images.unsplash.com/photo-1571008887538-b36bb32f4571?q=80&w=1080&auto=format&fit=crop');
-}
-
 .feed-gradient {
     position: absolute;
     bottom: 0;
     left: 0;
     width: 100%;
-    height: 45%;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
+    height: 46%;
+    background: linear-gradient(to top, rgba(10, 10, 10, 0.92) 0%, rgba(10, 10, 10, 0.45) 50%, transparent 100%);
     pointer-events: none;
 }
 
 .feed-club-info {
     position: absolute;
-    top: calc(74px + var(--safe-top));
-    left: 20px;
+    top: calc(68px + var(--safe-top));
+    left: 18px;
     display: flex;
     align-items: center;
     gap: 10px;
+    background: rgba(10, 10, 10, 0.45);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    padding: 5px 14px 5px 6px;
     z-index: 10;
 }
 
 .feed-club-avatar {
-    width: 38px;
-    height: 38px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    background-color: var(--bg-card);
-    border: 2px solid var(--text-main);
+    background-color: #141416;
+    border: 1.5px solid var(--accent-volt);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.75rem;
-    font-weight: 900;
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    font-weight: 800;
     color: var(--accent-volt);
+    letter-spacing: 0.04em;
 }
 
 .feed-club-text {
     color: var(--text-main);
-    font-size: 0.875rem;
-    font-weight: 700;
-    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
 }
 
 .feed-stamp {
     position: absolute;
     bottom: calc(28px + var(--safe-bottom));
-    left: 20px;
-    background: rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 100px;
-    padding: 12px 20px;
+    left: 18px;
+    background: rgba(16, 16, 18, 0.68);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 10px 16px;
     z-index: 10;
 }
 
 .feed-stamp-text {
     color: var(--text-main);
-    font-size: 0.875rem;
-    font-weight: 800;
-    letter-spacing: 0.5px;
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-style: italic;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
 }
 
 .feed-reactions {
@@ -122,7 +125,7 @@
     right: 16px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 14px;
     z-index: 10;
     align-items: center;
 }
@@ -131,16 +134,26 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     background: transparent;
     border: none;
     cursor: pointer;
+    color: var(--text-main);
 }
 
 .feed-icon {
-    font-size: 2rem;
-    transition: transform 0.2s, filter 0.2s;
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(16, 16, 18, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-main);
+    transition: transform 0.18s, background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
 .feed-action:active .feed-icon {
@@ -148,8 +161,10 @@
 }
 
 .feed-action .feed-icon.liked {
-    transform: scale(1.2);
-    filter: drop-shadow(0 0 12px rgba(202, 255, 51, 0.85));
+    background-color: var(--accent-volt);
+    border-color: var(--accent-volt);
+    color: #0A0A0A;
+    transform: scale(1.06);
 }
 
 .feed-action.is-liked .feed-action-count {
@@ -158,9 +173,10 @@
 
 .feed-action-count {
     color: var(--text-main);
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     font-weight: 700;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
 .feed-icon-share {

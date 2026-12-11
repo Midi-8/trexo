@@ -1,5 +1,5 @@
 /* ================================
-   VIEW: REVEAL
+   VIEW: REVEAL (NRC STORY CARD)
    ================================ */
 #view-reveal {
     display: flex;
@@ -8,18 +8,17 @@
     overflow: hidden;
 }
 
-/* Photo Area */
 .rev-photo-area {
     flex: 1;
     min-height: 0;
     position: relative;
-    border-bottom-left-radius: 32px;
-    border-bottom-right-radius: 32px;
+    border-bottom-left-radius: 28px;
+    border-bottom-right-radius: 28px;
     overflow: hidden;
-    background-color: #222222;
-    transform: scale(0.96);
+    background-color: var(--bg-card);
+    transform: scale(0.97);
     opacity: 0;
-    animation: revealPhoto 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: revealPhoto 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes revealPhoto {
@@ -34,15 +33,14 @@
     top: calc(16px + var(--safe-top));
     left: 16px;
     z-index: 10;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
-    border: none;
-    background-color: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(10, 10, 10, 0.6);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     color: var(--text-main);
-    font-size: 1.25rem;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -52,7 +50,7 @@
 .rev-photo-placeholder {
     width: 100%;
     height: 100%;
-    background: linear-gradient(45deg, #111111, #333333);
+    background: linear-gradient(145deg, #141416, #222226);
     background-size: cover;
     background-position: center;
 }
@@ -60,28 +58,29 @@
 .rev-vignette {
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle, transparent 40%, rgba(0, 0, 0, 0.8) 100%);
+    background: linear-gradient(to top, rgba(10, 10, 10, 0.85) 0%, rgba(10, 10, 10, 0.15) 45%, rgba(10, 10, 10, 0.35) 100%);
     pointer-events: none;
 }
 
-/* The Tréximo Stamp */
+/* The Tréximo Telemetry Stamp */
 .rev-stamp {
     position: absolute;
-    bottom: 24px;
-    left: 24px;
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 16px;
-    padding: 16px 20px;
+    bottom: 20px;
+    left: 20px;
+    right: 20px;
+    background: rgba(16, 16, 18, 0.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    padding: 16px 18px;
     display: flex;
     flex-direction: column;
     gap: 4px;
     opacity: 0;
-    transform: translateY(20px);
-    animation: slideFadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    animation-delay: 0.25s;
+    transform: translateY(16px);
+    animation: slideFadeIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation-delay: 0.2s;
 }
 
 @keyframes slideFadeIn {
@@ -92,39 +91,44 @@
 }
 
 .rev-stamp-row {
-    font-weight: 800;
-    line-height: 1.1;
+    line-height: 1.05;
 }
 
 .rev-stamp-row.tag {
-    font-size: 0.75rem;
-    color: var(--text-main);
-    letter-spacing: 1px;
-    margin-bottom: 2px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
 }
 
 .rev-stamp-row.distance {
-    font-size: 2.5rem;
+    font-family: var(--font-display);
+    font-size: 2.7rem;
+    font-weight: 800;
+    font-style: italic;
     color: var(--text-main);
-    letter-spacing: -1px;
+    letter-spacing: 0.01em;
 }
 
 .rev-stamp-row.pace {
-    font-size: 0.875rem;
+    font-size: 0.8rem;
+    font-weight: 700;
     color: var(--accent-volt);
-    letter-spacing: 0.5px;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Interaction Zone */
 .rev-interaction-zone {
-    padding: 20px 24px calc(24px + var(--safe-bottom));
+    padding: 18px 20px calc(22px + var(--safe-bottom));
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 20px;
+    gap: 16px;
     opacity: 0;
-    animation: fadeIn 0.5s ease forwards;
-    animation-delay: 0.4s;
+    animation: fadeIn 0.4s ease forwards;
+    animation-delay: 0.3s;
 }
 
 @keyframes fadeIn {
@@ -136,22 +140,22 @@
 .rev-reaction-row {
     display: flex;
     justify-content: space-between;
-    padding: 0 16px;
+    padding: 0 12px;
 }
 
 .rev-reaction-btn {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
     background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    font-size: 1.75rem;
+    font-size: 1.45rem;
     cursor: pointer;
     position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
-    transition: transform 0.2s, background-color 0.2s;
+    transition: transform 0.2s, background-color 0.2s, border-color 0.2s;
 }
 
 .rev-reaction-btn:active {
@@ -159,58 +163,60 @@
 }
 
 .rev-reaction-btn.acted {
-    background-color: var(--accent-volt);
-    transform: scale(1.1);
+    background-color: var(--accent-volt-dim);
+    border-color: var(--accent-volt);
+    transform: scale(1.08);
 }
 
 .rev-plus-one {
     position: absolute;
-    top: -20px;
+    top: -18px;
     color: var(--accent-volt);
-    font-weight: 900;
-    font-size: 1.25rem;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.2rem;
     pointer-events: none;
     opacity: 0;
 }
 
 .rev-plus-one.animate {
-    animation: floatUp 0.8s ease-out forwards;
+    animation: floatUp 0.75s ease-out forwards;
 }
 
 @keyframes floatUp {
     0% {
-        transform: translateY(0) scale(0.5);
+        transform: translateY(0) scale(0.6);
         opacity: 1;
     }
 
     50% {
-        transform: translateY(-20px) scale(1.2);
+        transform: translateY(-18px) scale(1.15);
         opacity: 1;
     }
 
     100% {
-        transform: translateY(-40px) scale(1);
+        transform: translateY(-36px) scale(1);
         opacity: 0;
     }
 }
 
 .rev-share-btn {
     width: 100%;
+    height: 54px;
     background-color: var(--accent-volt);
-    color: var(--bg-primary);
-    font-family: inherit;
-    font-size: 1.15rem;
-    font-weight: 900;
+    color: #0A0A0A;
+    font-family: var(--font-ui);
+    font-size: 0.88rem;
+    font-weight: 700;
     text-transform: uppercase;
+    letter-spacing: 0.08em;
     border: none;
-    border-radius: 100px;
-    padding: 18px 0;
+    border-radius: 999px;
     cursor: pointer;
     transition: opacity 0.2s, transform 0.15s;
-    letter-spacing: -0.5px;
 }
 
 .rev-share-btn:active {
-    opacity: 0.85;
+    opacity: 0.88;
     transform: scale(0.98);
 }
