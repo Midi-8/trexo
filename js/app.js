@@ -14,6 +14,7 @@ import {
 import {
     captureInviteGroupCode,
     clearPendingInviteGroup,
+    generateGroupCode,
     getPendingInviteGroup,
     getRoleLabel,
     isGroupAdminRole,
@@ -592,6 +593,11 @@ function initApp() {
         showView(viewHome);
     }
 
+    function isMissingRpcError(err) {
+        const msg = String(err?.message || '');
+        return err?.code === 'PGRST202' || /schema cache|could not find the function/i.test(msg);
+    }
+
     async function handleLeaveGroup() {
         const gCode = getActiveGroupCode();
         if (!supabase || !gCode || gCode === 'NO_GROUP') return;
@@ -604,7 +610,19 @@ function initApp() {
                 REQUEST_TIMEOUT_MS,
                 'Timeout ao sair do grupo.'
             );
-            if (error) throw error;
+            if (error) {
+                if (!isMissingRpcError(error) || !currentUser?.id) throw error;
+                await supabase
+                    .from('checkins')
+                    .delete()
+                    .eq('group_code', gCode)
+                    .eq('user_id', currentUser.id);
+                const { error: profErr } = await supabase
+                    .from('profiles')
+                    .update({ current_group_code: '' })
+                    .eq('id', currentUser.id);
+                if (profErr) throw profErr;
+            }
 
             groupHubController.unsubscribe();
             liveRunController.disconnect();
@@ -1151,7 +1169,27 @@ function initApp() {
                     REQUEST_TIMEOUT_MS,
                     'Timeout ao entrar no grupo.'
                 );
-                if (error) throw error;
+                if (error) {
+                    if (!isMissingRpcError(error)) throw error;
+                    const { error: profErr } = await supabase
+                        .from('profiles')
+                        .update({ current_group_code: code })
+                        .eq('id', currentUser.id);
+                    if (profErr) throw profErr;
+
+                    const fallbackInfo = {
+                        code,
+                        name: `Grupo ${code}`,
+                        my_role: currentProfile?.role || 'member',
+                        members_count: 1
+                    };
+                    await activateGroupSession(
+                        { ...(currentProfile || {}), current_group_code: code },
+                        fallbackInfo
+                    );
+                    showToast(`Entraste no grupo ${code}.`, 2600, 'volt');
+                    return;
+                }
 
                 const nextProfile = {
                     ...(currentProfile || {}),
@@ -1202,7 +1240,35 @@ function initApp() {
                     REQUEST_TIMEOUT_MS,
                     'Timeout ao criar grupo.'
                 );
-                if (error) throw error;
+                if (error) {
+                    if (!isMissingRpcError(error)) throw error;
+                    const fallbackCode = customCode || generateGroupCode();
+                    const { error: profErr } = await supabase
+                        .from('profiles')
+                        .update({ current_group_code: fallbackCode })
+                        .eq('id', currentUser.id);
+                    if (profErr) throw profErr;
+
+                    if (createGroupNameInput) createGroupNameInput.value = '';
+                    if (createGroupCodeInput) createGroupCodeInput.value = '';
+
+                    const fallbackInfo = {
+                        code: fallbackCode,
+                        name: groupName,
+                        my_role: 'owner',
+                        members_count: 1
+                    };
+                    await activateGroupSession(
+                        { ...(currentProfile || {}), current_group_code: fallbackCode, role: 'owner' },
+                        fallbackInfo
+                    );
+                    showToast(
+                        `Grupo criado (${fallbackCode}). Corre a migração 009 no Supabase para ativar gestão de admins.`,
+                        4500,
+                        'volt'
+                    );
+                    return;
+                }
 
                 if (createGroupNameInput) createGroupNameInput.value = '';
                 if (createGroupCodeInput) createGroupCodeInput.value = '';
@@ -1606,7 +1672,13 @@ function initApp() {
                         loadAdminMembers();
                     } catch (err) {
                         console.error('Erro ao alterar papel do corredor:', err);
-                        showToast(err?.message || 'Não foi possível atualizar permissões.', 2800, 'error');
+                        showToast(
+                            isMissingRpcError(err)
+                                ? 'Corre a migração 009 no SQL Editor do Supabase para gerir admins.'
+                                : err?.message || 'Não foi possível atualizar permissões.',
+                            3200,
+                            'error'
+                        );
                         roleBtn.disabled = false;
                     }
                 });
@@ -1631,7 +1703,13 @@ function initApp() {
                         loadAdminStats();
                     } catch (err) {
                         console.error('Erro ao remover corredor:', err);
-                        showToast(err?.message || 'Não foi possível remover o corredor.', 2800, 'error');
+                        showToast(
+                            isMissingRpcError(err)
+                                ? 'Corre a migração 009 no SQL Editor do Supabase para remover corredores.'
+                                : err?.message || 'Não foi possível remover o corredor.',
+                            3200,
+                            'error'
+                        );
                         removeBtn.disabled = false;
                     }
                 });
@@ -1683,7 +1761,13 @@ function initApp() {
                 showToast('Nome do grupo atualizado.', 2200, 'volt');
             } catch (err) {
                 console.error('Erro ao atualizar nome do grupo:', err);
-                showToast(err?.message || 'Não foi possível guardar o nome.', 2800, 'error');
+                showToast(
+                    isMissingRpcError(err)
+                        ? 'Corre a migração 009 no SQL Editor do Supabase para renomear grupos.'
+                        : err?.message || 'Não foi possível guardar o nome.',
+                    3200,
+                    'error'
+                );
             } finally {
                 if (adminSaveGroupNameBtn) {
                     adminSaveGroupNameBtn.disabled = false;

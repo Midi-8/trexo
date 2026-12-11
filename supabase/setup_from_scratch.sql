@@ -957,3 +957,5 @@ create policy group_poll_votes_write_own on public.group_poll_votes
 -- set role = 'captain'
 -- where id = (select id from auth.users where email = 'teu_email@gmail.com');
 -- ============================================================
+
+notify pgrst, 'reload schema';

@@ -576,3 +576,6 @@ end;
 $$;
 
 grant execute on function public.leave_group() to authenticated;
+
+-- Forçar atualização imediata da schema cache do PostgREST
+notify pgrst, 'reload schema';
