@@ -1,44 +1,58 @@
 /* ================================
-           VIEW 4: FEED (FY)
-           ================================ */
+   VIEW 4: FEED (FY)
+   ================================ */
 #view-feed {
     background-color: var(--bg-primary);
     display: flex;
     flex-direction: column;
-    overflow-y: scroll;
-    overflow-x: hidden;
-    scroll-snap-type: y mandatory;
-    padding-top: var(--safe-top);
+    overflow: hidden;
 }
 
-/* Nav specific to the Feed view to avoid extracting the global one */
 .feed-top-nav {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
     display: flex;
-    justify-content: space-between;
-    padding: 24px 32px 16px;
-    z-index: 900;
+    justify-content: center;
+    align-items: center;
+    padding: calc(16px + var(--safe-top)) 24px 16px;
+    min-height: calc(64px + var(--safe-top));
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, transparent 100%);
+    z-index: 20;
+    pointer-events: none;
+}
+
+.feed-top-nav .nav-tabs-group {
+    pointer-events: auto;
+}
+
+.feed-scroller {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y mandatory;
+    -webkit-overflow-scrolling: touch;
 }
 
 .feed-post {
     position: relative;
     width: 100%;
-    height: 100%;
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
     scroll-snap-align: start;
+    scroll-snap-stop: always;
     background-size: cover;
     background-position: center;
 }
 
 .feed-bg-1 {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.3) 0%, transparent 40%), url('https://images.unsplash.com/photo-1552674605-15cff6f030cc?q=80&w=1080&auto=format&fit=crop');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url('https://images.unsplash.com/photo-1552674605-15cff6f030cc?q=80&w=1080&auto=format&fit=crop');
 }
 
 .feed-bg-2 {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.3) 0%, transparent 40%), url('https://images.unsplash.com/photo-1571008887538-b36bb32f4571?q=80&w=1080&auto=format&fit=crop');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url('https://images.unsplash.com/photo-1571008887538-b36bb32f4571?q=80&w=1080&auto=format&fit=crop');
 }
 
 .feed-gradient {
@@ -46,24 +60,24 @@
     bottom: 0;
     left: 0;
     width: 100%;
-    height: 50%;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.6) 40%, transparent 100%);
+    height: 45%;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
     pointer-events: none;
 }
 
 .feed-club-info {
     position: absolute;
-    top: 24px;
-    left: 24px;
+    top: calc(74px + var(--safe-top));
+    left: 20px;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     z-index: 10;
 }
 
 .feed-club-avatar {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     background-color: var(--bg-card);
     border: 2px solid var(--text-main);
@@ -73,19 +87,18 @@
     color: var(--text-main);
     font-size: 0.875rem;
     font-weight: 700;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 
 .feed-stamp {
     position: absolute;
-    bottom: 32px;
-    left: 24px;
-    background: rgba(255, 255, 255, 0.1);
+    bottom: calc(28px + var(--safe-bottom));
+    left: 20px;
+    background: rgba(255, 255, 255, 0.12);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 100px;
-    /* Pill shape */
     padding: 12px 20px;
     z-index: 10;
 }
@@ -99,11 +112,11 @@
 
 .feed-reactions {
     position: absolute;
-    bottom: 32px;
+    bottom: calc(28px + var(--safe-bottom));
     right: 16px;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
     z-index: 10;
     align-items: center;
 }
@@ -120,7 +133,7 @@
 
 .feed-icon {
     font-size: 2rem;
-    transition: transform 0.2s, color 0.2s;
+    transition: transform 0.2s, filter 0.2s;
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
 }
 
@@ -129,8 +142,12 @@
 }
 
 .feed-action .feed-icon.liked {
+    transform: scale(1.2);
+    filter: drop-shadow(0 0 12px rgba(202, 255, 51, 0.85));
+}
+
+.feed-action.is-liked .feed-action-count {
     color: var(--accent-volt);
-    transform: scale(1.1);
 }
 
 .feed-action-count {

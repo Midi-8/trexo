@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#000000"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#CAFF33" stroke-width="10" opacity="0.25"/>
+  <text x="50%" y="56%" text-anchor="middle" dominant-baseline="middle"
+        font-family="Inter, Arial Black, sans-serif" font-weight="900" font-size="250" letter-spacing="-14" fill="#FFFFFF">
+    t<tspan fill="#CAFF33">é</tspan>
+  </text>
+</svg>

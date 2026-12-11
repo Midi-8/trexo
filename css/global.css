@@ -1,43 +1,52 @@
 /* ================================
-           GLOBAL VARIABLES & NORMALIZATION
-           ================================ */
+   GLOBAL VARIABLES & NORMALIZATION
+   ================================ */
 :root {
     --bg-primary: #000000;
     --bg-card: #111111;
     --bg-card-hover: #1A1A1A;
     --accent-volt: #CAFF33;
     --text-main: #FFFFFF;
-    --text-secondary: #555555;
-    --safe-top: env(safe-area-inset-top, 20px);
+    --text-secondary: #888888;
+    --border-subtle: #2C2C2E;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--bg-primary);
+    color: var(--text-main);
 }
 
 body {
     font-family: 'Inter', 'SF Pro Display', 'Montserrat', sans-serif;
-    background-color: var(--bg-primary);
-    color: var(--text-main);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     line-height: 1.5;
-    overflow-x: hidden;
-    width: 100vw;
-    height: 100vh;
     position: fixed;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    margin: 0;
+    inset: 0;
 }
 
-/* Routing/State Management */
+.accent-volt {
+    color: var(--accent-volt);
+}
+
+/* Routing / State Management */
 .spa-view {
-    width: 100vw;
-    min-height: 100dvh;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
     max-width: 480px;
     margin: 0 auto;
     position: absolute;
@@ -45,9 +54,10 @@ body {
     left: 50%;
     transform: translateX(-50%);
     opacity: 1;
-    transition: opacity 0.4s ease;
+    transition: opacity 0.3s ease;
     overflow-y: auto;
     overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
     background-color: var(--bg-primary);
     display: flex;
     flex-direction: column;
@@ -59,41 +69,158 @@ body {
     display: none !important;
 }
 
-/* Developer Tool (Top-left absolute) */
-.dev-trigger-btn {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    background-color: #222222;
-    color: #777777;
-    border: 1px solid #333333;
-    padding: 4px 8px;
-    font-size: 0.65rem;
-    border-radius: 4px;
-    z-index: 999;
-    cursor: pointer;
-    font-family: monospace;
-    opacity: 0.6;
-}
-
-.dev-trigger-btn:hover {
-    opacity: 1;
-}
-
 .hidden {
     display: none !important;
 }
 
-/* Admin Trigger Override */
-#adminTriggerBtn {
-    top: 24px;
-    left: auto;
+/* Loading Splash View */
+#view-loading {
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+.loading-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+.loading-logo {
+    font-size: 2.5rem;
+    font-weight: 900;
+    letter-spacing: -1.5px;
+}
+
+.loading-spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid #222222;
+    border-top-color: var(--accent-volt);
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Shared Group Badge */
+.group-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: rgba(202, 255, 51, 0.12);
+    color: var(--accent-volt);
+    border: 1px solid rgba(202, 255, 51, 0.3);
+    border-radius: 99px;
+    padding: 4px 12px;
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+}
+
+.group-badge-btn {
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s, transform 0.15s;
+}
+
+.group-badge-btn:hover {
+    background-color: rgba(202, 255, 51, 0.2);
+    border-color: rgba(202, 255, 51, 0.55);
+}
+
+.group-badge-btn:active {
+    transform: scale(0.96);
+}
+
+/* Shared Navigation Tabs */
+.nav-tabs-group {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+}
+
+.nav-icon-btn {
+    position: absolute;
     right: 24px;
-    font-size: 1.25rem;
+    top: calc(16px + var(--safe-top));
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: transparent;
     border: none;
-    padding: 0;
-    opacity: 0.5;
+    font-size: 1.25rem;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.2s, transform 0.2s;
+}
+
+.nav-icon-btn:hover,
+.nav-icon-btn:active {
+    opacity: 1;
+    transform: scale(0.95);
+}
+
+/* Global Toast */
+.global-toast {
+    position: fixed;
+    top: calc(20px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 32px);
+    background-color: var(--accent-volt);
+    color: var(--bg-primary);
+    padding: 14px 24px;
+    border-radius: 100px;
+    font-weight: 800;
+    font-size: 0.875rem;
+    z-index: 2000;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(202, 255, 51, 0.25);
+    opacity: 1;
+    transition: opacity 0.25s ease;
+}
+
+.global-toast.toast-light {
+    background-color: var(--text-main);
+    color: var(--bg-primary);
+    box-shadow: 0 8px 32px rgba(255, 255, 255, 0.2);
+}
+
+.global-toast.toast-error {
+    background-color: #FF3B30;
+    color: var(--text-main);
+    box-shadow: 0 8px 32px rgba(255, 59, 48, 0.3);
+}
+
+/* Developer Tool (Top-left absolute, visible only in dev mode) */
+.dev-trigger-btn {
+    position: fixed;
+    top: calc(8px + var(--safe-top));
+    left: 8px;
+    background-color: #222222;
+    color: #999999;
+    border: 1px solid #333333;
+    padding: 4px 8px;
+    font-size: 0.65rem;
+    border-radius: 4px;
+    z-index: 1500;
+    cursor: pointer;
+    font-family: monospace;
+    opacity: 0.7;
+}
+
+.dev-trigger-btn:hover {
+    opacity: 1;
 }
 
 /* Reward View */
@@ -101,13 +228,13 @@ body {
     background-color: var(--bg-primary);
     display: flex;
     flex-direction: column;
-    padding: 24px;
+    gap: 20px;
+    padding: calc(24px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
 }
 
-#view-reward h2 {
+.reward-title {
     font-size: 2rem;
     font-weight: 900;
-    margin-bottom: 24px;
     color: var(--accent-volt);
     text-transform: uppercase;
     letter-spacing: -1px;
@@ -116,20 +243,30 @@ body {
 
 .reward-card {
     width: 100%;
-    aspect-ratio: 9/16;
+    flex: 1;
+    min-height: 0;
     background-color: var(--bg-card);
-    border-radius: 0;
+    border-radius: 20px;
     overflow: hidden;
-    margin-top: auto;
-    margin-bottom: auto;
+    border: 1px solid var(--border-subtle);
 }
 
 #rewardImage {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    display: block;
 }
 
+.reward-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#rewardRevealBtn,
 #rewardBackBtn {
     width: 100%;
+    margin-top: 0;
+    margin-bottom: 0;
 }

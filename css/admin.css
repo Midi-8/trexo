@@ -1,23 +1,22 @@
 /* ================================
-           VIEW 5: ADMIN (PAINEL DO CAPITÃO)
-           ================================ */
+   VIEW 5: ADMIN (PAINEL DO CAPITÃO)
+   ================================ */
 #view-admin {
     background-color: var(--bg-primary);
-    color: #FFFFFF;
+    color: var(--text-main);
     display: flex;
     flex-direction: column;
     overflow-y: auto;
-    z-index: 1000;
-    padding-top: var(--safe-top);
+    z-index: 100;
 }
 
 .admin-top-nav {
+    position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 24px;
-    padding-top: var(--safe-top) !important;
-    height: calc(60px + var(--safe-top));
+    padding: calc(16px + var(--safe-top)) 24px 16px;
+    min-height: calc(64px + var(--safe-top));
 }
 
 .admin-back-btn {
@@ -26,7 +25,7 @@
     color: var(--text-main);
     font-size: 1.5rem;
     cursor: pointer;
-    padding: 4px;
+    padding: 4px 8px 4px 0;
 }
 
 .admin-header-title {
@@ -38,20 +37,40 @@
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.admin-logout-btn {
+    background: transparent;
+    border: 1px solid #333333;
+    border-radius: 99px;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+}
+
+.admin-logout-btn:hover {
+    color: var(--text-main);
+    border-color: #666666;
 }
 
 .admin-content-area {
-    padding: 16px 24px;
+    padding: 8px 24px 24px;
     display: flex;
     flex-direction: column;
-    gap: 32px;
+    gap: 28px;
     flex-grow: 1;
 }
 
 .admin-overview-card {
     background-color: #1A1A1A;
+    border: 1px solid var(--border-subtle);
     border-radius: 20px;
-    padding: 32px 24px;
+    padding: 28px 24px;
     text-align: center;
 }
 
@@ -75,7 +94,7 @@
     font-weight: 700;
     color: var(--text-secondary);
     letter-spacing: 1px;
-    margin-top: 4px;
+    margin-top: 6px;
 }
 
 .admin-pace-section {
@@ -124,13 +143,14 @@
 
 .admin-progress-fill {
     height: 100%;
+    width: 0%;
     border-radius: 99px;
+    transition: width 0.35s ease;
 }
 
 .admin-pace-names {
     font-size: 0.75rem;
     color: var(--text-secondary);
-    opacity: 0.8;
     line-height: 1.4;
     margin-top: 2px;
 }
@@ -138,30 +158,24 @@
 /* Progress Bar Colors */
 .fill-coelho {
     background-color: var(--text-main);
-    width: 33%;
 }
 
 .fill-medio {
     background-color: var(--accent-volt);
-    width: 45%;
 }
 
 .fill-social {
     background-color: var(--text-secondary);
-    width: 15%;
 }
 
 .fill-caminhada {
-    background-color: #444444;
-    width: 5%;
+    background-color: #555555;
 }
 
 .admin-bottom-action {
     width: 100%;
-    padding: 0 24px;
+    padding: 0 24px calc(24px + var(--safe-bottom));
     margin-top: auto;
-    margin-bottom: 24px;
-    padding-bottom: env(safe-area-inset-bottom);
     z-index: 10;
 }
 
@@ -177,11 +191,16 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    transition: transform 0.2s;
+    transition: transform 0.2s, opacity 0.2s;
 }
 
 .admin-massive-cta:active {
     transform: scale(0.98);
+}
+
+.admin-massive-cta:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .admin-cta-title {

@@ -1,8 +1,10 @@
-/* Onboarding & Profile Flow Views */
+/* ================================
+   ONBOARDING & PROFILE FLOW VIEWS
+   ================================ */
 #view-onboarding,
 #view-complete-profile {
     background-color: var(--bg-primary);
-    padding: 24px;
+    padding: calc(32px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
 }
 
 .onboarding-content {
@@ -12,17 +14,24 @@
     flex-grow: 1;
 }
 
+.onboarding-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
 .onboarding-title {
     font-size: 2.5rem;
     font-weight: 900;
     letter-spacing: -1px;
+    line-height: 1.05;
     color: var(--text-main);
     margin: 0;
 }
 
 .onboarding-subtitle {
-    font-size: 1rem;
-    font-weight: 400;
+    font-size: 0.95rem;
+    font-weight: 600;
     color: var(--text-secondary);
     margin: 0;
 }
@@ -30,31 +39,43 @@
 .onboarding-form {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 24px;
     flex-grow: 1;
 }
 
+.onboarding-inputs-group {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
 .onboarding-input {
+    width: 100%;
     background-color: #1A1A1A;
-    border: 1px solid #333;
+    border: 1px solid #333333;
     padding: 16px 20px;
     font-family: inherit;
     font-size: 1rem;
     color: var(--text-main);
     outline: none;
     transition: border-color 0.2s;
-    border-radius: 8px;
+    border-radius: 12px;
     -webkit-appearance: none;
-    /* for cross-browser select consistency */
     appearance: none;
 }
 
 select.onboarding-input {
     cursor: pointer;
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23555555'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888888'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 16px center;
     background-size: 24px;
+    padding-right: 44px;
+}
+
+select.onboarding-input option {
+    background-color: #1A1A1A;
+    color: var(--text-main);
 }
 
 .onboarding-input:focus {
@@ -62,36 +83,8 @@ select.onboarding-input {
 }
 
 .onboarding-input::placeholder {
-    color: #555;
+    color: #666666;
     font-weight: 400;
-}
-
-.onboarding-btn {
-    background-color: var(--accent-volt);
-    color: #000;
-    font-family: inherit;
-    font-weight: 900;
-    font-size: 1.1rem;
-    border: none;
-    border-radius: 99px;
-    padding: 20px;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
-    margin-top: auto;
-    margin-bottom: 24px;
-    cursor: pointer;
-    text-align: center;
-    text-transform: uppercase;
-    transition: opacity 0.2s;
-}
-
-.onboarding-btn:active {
-    opacity: 0.8;
-}
-
-.onboarding-inputs-group {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
 }
 
 .onboarding-bottom-actions {
@@ -99,14 +92,33 @@ select.onboarding-input {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    margin-bottom: 24px;
-    padding-bottom: env(safe-area-inset-bottom);
 }
 
-.onboarding-bottom-actions .onboarding-btn {
-    margin-top: 0;
-    margin-bottom: 0;
-    padding-bottom: 20px;
+.onboarding-btn {
+    width: 100%;
+    background-color: var(--accent-volt);
+    color: #000000;
+    font-family: inherit;
+    font-weight: 900;
+    font-size: 1.05rem;
+    border: none;
+    border-radius: 99px;
+    padding: 18px 20px;
+    cursor: pointer;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.25px;
+    transition: opacity 0.2s, transform 0.15s;
+}
+
+.onboarding-btn:active {
+    opacity: 0.85;
+    transform: scale(0.98);
+}
+
+.onboarding-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 .text-link {
@@ -118,7 +130,7 @@ select.onboarding-input {
     font-weight: 600;
     text-align: center;
     cursor: pointer;
-    margin-top: -8px;
+    padding: 4px;
     transition: color 0.2s;
 }
 
@@ -130,32 +142,33 @@ select.onboarding-input {
     display: flex;
     align-items: center;
     text-align: center;
-    margin: 8px 0;
+    margin: 4px 0;
 }
 
 .auth-divider::before,
 .auth-divider::after {
     content: '';
     flex: 1;
-    border-bottom: 1px solid #333;
+    border-bottom: 1px solid #333333;
 }
 
 .auth-divider-text {
     padding: 0 16px;
-    color: #555555;
-    font-size: 0.875rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
     font-weight: 700;
 }
 
 .outline-btn {
+    width: 100%;
     background-color: transparent;
     color: var(--text-main);
     font-family: inherit;
     font-weight: 700;
     font-size: 1rem;
-    border: 2px solid #333;
+    border: 2px solid #333333;
     border-radius: 99px;
-    padding: 18px;
+    padding: 16px 20px;
     cursor: pointer;
     text-align: center;
     transition: border-color 0.2s, background-color 0.2s;
@@ -163,5 +176,5 @@ select.onboarding-input {
 
 .outline-btn:active {
     background-color: #1A1A1A;
-    border-color: #555;
+    border-color: #666666;
 }

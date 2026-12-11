@@ -11,92 +11,125 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+    <link rel="apple-touch-icon" href="assets/icon.svg">
 
-    <title>tréximo - SPA App</title>
+    <title>tréximo</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="css/global.css">
+    <link rel="stylesheet" href="css/onboarding.css">
     <link rel="stylesheet" href="css/grupo.css">
     <link rel="stylesheet" href="css/camera.css">
     <link rel="stylesheet" href="css/reveal.css">
     <link rel="stylesheet" href="css/feed.css">
     <link rel="stylesheet" href="css/admin.css">
-    <link rel="stylesheet" href="css/onboarding.css">
 </head>
 
 <body>
 
-    <button id="devTriggerAlarm" class="dev-trigger-btn">Dev: Force Alarm</button>
+    <button id="devTriggerAlarm" class="dev-trigger-btn hidden" type="button">Dev: Force Alarm</button>
 
-    <div id="globalToast" class="global-toast hidden">STORY GERADA COM SUCESSO.</div>
+    <div id="globalToast" class="global-toast hidden" role="status" aria-live="polite"></div>
 
-    <div id="view-onboarding" class="spa-view hidden">
+    <!-- VIEW 0: LOADING SPLASH -->
+    <section id="view-loading" class="spa-view" aria-label="A carregar">
+        <div class="loading-brand">
+            <div class="loading-logo">tr<span class="accent-volt">é</span>ximo</div>
+            <div class="loading-spinner" aria-hidden="true"></div>
+        </div>
+    </section>
+
+    <!-- VIEW: ONBOARDING / AUTH -->
+    <section id="view-onboarding" class="spa-view hidden">
         <main class="onboarding-content">
-            <h1 class="onboarding-title">BEM-VINDO</h1>
-            <p class="onboarding-subtitle">ENTRA NA TUA CONTA PARA CONTINUAR.</p>
+            <div class="onboarding-header">
+                <h1 class="onboarding-title">BEM-VINDO</h1>
+                <p class="onboarding-subtitle">ENTRA NA TUA CONTA PARA CONTINUAR.</p>
+            </div>
 
-            <div class="onboarding-form">
+            <form id="authForm" class="onboarding-form" novalidate>
                 <div class="onboarding-inputs-group">
-                    <input type="email" id="authEmail" class="onboarding-input" placeholder="Email">
-                    <input type="password" id="authPassword" class="onboarding-input" placeholder="Password">
+                    <input type="email" id="authEmail" class="onboarding-input" placeholder="Email"
+                        autocomplete="email" required>
+                    <input type="password" id="authPassword" class="onboarding-input" placeholder="Password"
+                        autocomplete="current-password" required>
                 </div>
 
                 <div class="onboarding-bottom-actions">
-                    <button id="loginEmailBtn" class="onboarding-btn">ENTRAR</button>
-                    <button id="registerEmailBtn" class="text-link">Não tens conta? Registar</button>
+                    <button type="submit" id="loginEmailBtn" class="onboarding-btn">ENTRAR</button>
+                    <button type="button" id="registerEmailBtn" class="text-link">Não tens conta? Registar</button>
 
                     <div class="auth-divider">
                         <span class="auth-divider-text">OU</span>
                     </div>
 
-                    <button id="loginGoogleBtn" class="outline-btn">Continuar com o Google</button>
+                    <button type="button" id="loginGoogleBtn" class="outline-btn">Continuar com o Google</button>
                 </div>
-            </div>
+            </form>
         </main>
-    </div>
+    </section>
 
-    <div id="view-complete-profile" class="spa-view hidden">
+    <!-- VIEW: COMPLETE / EDIT PROFILE -->
+    <section id="view-complete-profile" class="spa-view hidden">
         <main class="onboarding-content">
-            <h1 class="onboarding-title">QUASE LÁ</h1>
-            <p class="onboarding-subtitle">PREENCHE O TEU PERFIL PARA ENTRAR NO GRUPO.</p>
-
-            <div class="onboarding-form">
-                <input type="number" id="profileHeight" class="onboarding-input" placeholder="Altura (cm) - ex: 175"
-                    autocomplete="off" required>
-                <input type="number" id="profileWeight" class="onboarding-input" placeholder="Peso (kg) - ex: 70"
-                    autocomplete="off" required>
-                <input type="text" id="profilePace" class="onboarding-input" placeholder="Pace Médio - ex: 05:30"
-                    autocomplete="off" required>
-
-                <select id="profileLevel" class="onboarding-input" required>
-                    <option value="" disabled selected>Nível de Atleta</option>
-                    <option value="Iniciante">Iniciante</option>
-                    <option value="Intermédio">Intermédio</option>
-                    <option value="Avançado">Avançado</option>
-                </select>
-
-                <input type="text" id="profileGroup" class="onboarding-input" placeholder="Código do Grupo (ex: TRX01)"
-                    autocomplete="off" autocapitalize="characters" required>
-
-                <button id="saveProfileBtn" class="onboarding-btn">Guardar e Entrar</button>
+            <div class="onboarding-header">
+                <h1 id="profileTitle" class="onboarding-title">QUASE LÁ</h1>
+                <p id="profileSubtitle" class="onboarding-subtitle">PREENCHE O TEU PERFIL PARA ENTRAR NO GRUPO.</p>
             </div>
+
+            <form id="profileForm" class="onboarding-form" novalidate>
+                <div class="onboarding-inputs-group">
+                    <input type="number" id="profileHeight" class="onboarding-input"
+                        placeholder="Altura (cm) - ex: 175" min="100" max="250" inputmode="numeric"
+                        autocomplete="off" required>
+                    <input type="number" id="profileWeight" class="onboarding-input"
+                        placeholder="Peso (kg) - ex: 70" min="30" max="250" step="0.1" inputmode="decimal"
+                        autocomplete="off" required>
+                    <input type="text" id="profilePace" class="onboarding-input"
+                        placeholder="Pace Médio - ex: 05:30" inputmode="text" autocomplete="off" required>
+
+                    <select id="profileLevel" class="onboarding-input" required>
+                        <option value="" disabled selected>Nível de Atleta</option>
+                        <option value="Iniciante">Iniciante</option>
+                        <option value="Intermédio">Intermédio</option>
+                        <option value="Avançado">Avançado</option>
+                    </select>
+
+                    <input type="text" id="profileGroup" class="onboarding-input"
+                        placeholder="Código do Grupo (ex: TRX01)" autocomplete="off" autocapitalize="characters"
+                        required>
+                </div>
+
+                <div class="onboarding-bottom-actions">
+                    <button type="submit" id="saveProfileBtn" class="onboarding-btn">Guardar e Entrar</button>
+                    <button type="button" id="profileCancelBtn" class="outline-btn hidden">Cancelar</button>
+                    <button type="button" id="profileLogoutBtn" class="text-link">Trocar de conta (Sair)</button>
+                </div>
+            </form>
         </main>
-    </div>
+    </section>
 
-    <div id="view-home" class="spa-view hidden">
+    <!-- VIEW 1: HOME (GRUPO) -->
+    <section id="view-home" class="spa-view hidden">
         <header class="home-top-nav">
-            <button class="home-nav-tab text-secondary">FY</button>
-            <button class="home-nav-tab active">GRUPO</button>
+            <div class="nav-tabs-group">
+                <button type="button" id="navHomeFy" class="home-nav-tab text-secondary">FY</button>
+                <button type="button" id="navHomeGrupo" class="home-nav-tab active">GRUPO</button>
+            </div>
 
-            <button id="adminTriggerBtn" class="dev-trigger-btn">
+            <button type="button" id="adminTriggerBtn" class="nav-icon-btn" aria-label="Painel do Capitão">
                 ⚙️
             </button>
         </header>
 
         <main class="home-content-area">
             <section class="home-hero">
+                <button type="button" id="homeGroupBadge" class="group-badge group-badge-btn hidden"
+                    aria-label="Editar perfil e grupo"></button>
                 <h1 class="home-hero-title">TREINO DE TERÇA</h1>
                 <p class="home-hero-subtitle">19:30 &bull; Parque Eduardo VII</p>
             </section>
@@ -134,23 +167,25 @@
         </main>
 
         <div class="home-bottom-action">
-            <button id="homeInButton" class="home-massive-cta">IN</button>
+            <button type="button" id="homeInButton" class="home-massive-cta">IN</button>
         </div>
 
-        <div id="homeModalOverlay" class="home-modal-overlay hidden"></div>
-        <div id="homePaceModal" class="home-bottom-sheet hidden">
+        <div id="homeModalOverlay" class="home-modal-overlay" aria-hidden="true"></div>
+        <div id="homePaceModal" class="home-bottom-sheet" role="dialog" aria-modal="true"
+            aria-labelledby="homeModalTitle" aria-hidden="true">
             <div class="home-modal-handle"></div>
-            <h2 class="home-modal-title">ESCOLHE O TEU RITMO</h2>
+            <h2 id="homeModalTitle" class="home-modal-title">ESCOLHE O TEU RITMO</h2>
             <div class="home-pace-options">
-                <button class="home-pace-btn">Coelho (&lt; 4:30/km)</button>
-                <button class="home-pace-btn">Médio (5:00 - 6:00/km)</button>
-                <button class="home-pace-btn">Social (&gt; 6:30/km)</button>
-                <button class="home-pace-btn">Caminhada</button>
+                <button type="button" class="home-pace-btn">Coelho (&lt; 4:30/km)</button>
+                <button type="button" class="home-pace-btn">Médio (5:00 - 6:00/km)</button>
+                <button type="button" class="home-pace-btn">Social (&gt; 6:30/km)</button>
+                <button type="button" class="home-pace-btn">Caminhada</button>
             </div>
         </div>
-    </div>
+    </section>
 
-    <div id="view-camera" class="spa-view hidden">
+    <!-- VIEW 2: CAMERA (ROULETTE) -->
+    <section id="view-camera" class="spa-view hidden">
         <video id="camVideoFeed" autoplay playsinline muted></video>
         <canvas id="camCanvas" class="hidden"></canvas>
 
@@ -160,6 +195,7 @@
                 <span id="camCountdown" class="cam-countdown-text">01:00</span>
             </div>
             <div class="cam-logo">tr<span class="cam-logo-accent">é</span>ximo</div>
+            <button type="button" id="camCloseBtn" class="cam-close-btn" aria-label="Fechar câmara">✕</button>
         </header>
 
         <div class="cam-viewfinder">
@@ -175,31 +211,37 @@
         </div>
 
         <div class="cam-bottom-controls">
-            <button class="cam-icon-btn">⚡</button>
-            <button id="camShutterBtn" class="cam-shutter-btn">
+            <button type="button" id="camFlashBtn" class="cam-icon-btn" aria-label="Alternar flash">⚡</button>
+            <button type="button" id="camShutterBtn" class="cam-shutter-btn" aria-label="Tirar foto">
                 <div class="cam-shutter-inner"></div>
             </button>
-            <button class="cam-icon-btn">🔄</button>
+            <button type="button" id="camFlipBtn" class="cam-icon-btn" aria-label="Trocar câmara">🔄</button>
         </div>
 
         <div id="camFlashOverlay" class="cam-flash-overlay hidden"></div>
         <div id="camLoadingOverlay" class="cam-system-overlay hidden">
             <p>A ENVIAR...</p>
         </div>
-    </div>
+    </section>
 
-    <div id="view-reward" class="spa-view hidden">
-        <h2>Missão Cumprida</h2>
+    <!-- VIEW 3: REWARD -->
+    <section id="view-reward" class="spa-view hidden">
+        <h2 class="reward-title">Missão Cumprida</h2>
         <div class="reward-card">
-            <img id="rewardImage" src="" alt="Foto de Grupo" />
+            <img id="rewardImage" alt="Foto de Grupo" />
         </div>
-        <button id="rewardBackBtn" class="onboarding-btn">VOLTAR AO FEED</button>
-    </div>
+        <div class="reward-actions">
+            <button type="button" id="rewardRevealBtn" class="onboarding-btn">CRIAR STORY &amp; REAGIR</button>
+            <button type="button" id="rewardBackBtn" class="outline-btn">VOLTAR AO GRUPO</button>
+        </div>
+    </section>
 
-    <div id="view-reveal" class="spa-view hidden">
+    <!-- VIEW: REVEAL -->
+    <section id="view-reveal" class="spa-view hidden">
         <div class="rev-photo-area">
-            <div class="rev-vignette"></div>
+            <button type="button" id="revBackBtn" class="rev-back-btn" aria-label="Voltar">←</button>
             <div class="rev-photo-placeholder"></div>
+            <div class="rev-vignette"></div>
 
             <div class="rev-stamp">
                 <div class="rev-stamp-row tag">TRÉXIMO &bull; LISBOA</div>
@@ -210,109 +252,117 @@
 
         <div class="rev-interaction-zone">
             <div class="rev-reaction-row">
-                <button class="rev-reaction-btn">
+                <button type="button" class="rev-reaction-btn" aria-label="Reagir com fogo">
                     <span class="emoji">🔥</span>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
-                <button class="rev-reaction-btn">
+                <button type="button" class="rev-reaction-btn" aria-label="Reagir com ténis">
                     <span class="emoji">👟</span>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
-                <button class="rev-reaction-btn">
+                <button type="button" class="rev-reaction-btn" aria-label="Reagir com suor">
                     <span class="emoji">💦</span>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
-                <button class="rev-reaction-btn">
+                <button type="button" class="rev-reaction-btn" aria-label="Reagir com foguetão">
                     <span class="emoji">🚀</span>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
             </div>
 
-            <button id="revShareBtn" class="rev-share-btn">PARTILHAR NO INSTAGRAM</button>
-        </div>
-    </div>
-
-    <section id="view-feed" class="spa-view hidden">
-        <header class="feed-top-nav">
-            <button class="home-nav-tab active" id="navFeedFy">FY</button>
-            <button class="home-nav-tab text-secondary" id="navFeedGrupo">GRUPO</button>
-        </header>
-
-        <div class="feed-post feed-bg-1">
-            <div class="feed-gradient"></div>
-
-            <div class="feed-club-info">
-                <div class="feed-club-avatar"></div>
-                <div class="feed-club-text">Monsanto Runners &bull; Há 2h</div>
-            </div>
-
-            <div class="feed-stamp">
-                <div class="feed-stamp-text">10.2 KM | PACE: 4:50/KM</div>
-            </div>
-
-            <div class="feed-reactions">
-                <button class="feed-action btn-like">
-                    <span class="feed-icon">🔥</span>
-                    <span class="feed-action-count">124</span>
-                </button>
-                <button class="feed-action">
-                    <span class="feed-icon">💬</span>
-                    <span class="feed-action-count">12</span>
-                </button>
-                <button class="feed-action">
-                    <span class="feed-icon feed-icon-share">🚀</span>
-                </button>
-            </div>
-        </div>
-
-        <div class="feed-post feed-bg-2">
-            <div class="feed-gradient"></div>
-
-            <div class="feed-club-info">
-                <div class="feed-club-avatar"></div>
-                <div class="feed-club-text">Night Owls &bull; Há 5h</div>
-            </div>
-
-            <div class="feed-stamp">
-                <div class="feed-stamp-text">5.0 KM | PACE: 5:15/KM</div>
-            </div>
-
-            <div class="feed-reactions">
-                <button class="feed-action btn-like">
-                    <span class="feed-icon">🔥</span>
-                    <span class="feed-action-count">89</span>
-                </button>
-                <button class="feed-action">
-                    <span class="feed-icon">💬</span>
-                    <span class="feed-action-count">4</span>
-                </button>
-                <button class="feed-action">
-                    <span class="feed-icon feed-icon-share">🚀</span>
-                </button>
-            </div>
+            <button type="button" id="revShareBtn" class="rev-share-btn">PARTILHAR NO INSTAGRAM</button>
         </div>
     </section>
+
+    <!-- VIEW 4: FEED (FY) -->
+    <section id="view-feed" class="spa-view hidden">
+        <header class="feed-top-nav">
+            <div class="nav-tabs-group">
+                <button type="button" class="home-nav-tab active" id="navFeedFy">FY</button>
+                <button type="button" class="home-nav-tab text-secondary" id="navFeedGrupo">GRUPO</button>
+            </div>
+        </header>
+
+        <div id="feedScroller" class="feed-scroller">
+            <article class="feed-post feed-bg-1">
+                <div class="feed-gradient"></div>
+
+                <div class="feed-club-info">
+                    <div class="feed-club-avatar"></div>
+                    <div class="feed-club-text">Monsanto Runners &bull; Há 2h</div>
+                </div>
+
+                <div class="feed-stamp">
+                    <div class="feed-stamp-text">10.2 KM | PACE: 4:50/KM</div>
+                </div>
+
+                <div class="feed-reactions">
+                    <button type="button" class="feed-action btn-like" aria-label="Gostar">
+                        <span class="feed-icon">🔥</span>
+                        <span class="feed-action-count">124</span>
+                    </button>
+                    <button type="button" class="feed-action btn-comment" aria-label="Comentários">
+                        <span class="feed-icon">💬</span>
+                        <span class="feed-action-count">12</span>
+                    </button>
+                    <button type="button" class="feed-action btn-share" aria-label="Partilhar">
+                        <span class="feed-icon feed-icon-share">🚀</span>
+                    </button>
+                </div>
+            </article>
+
+            <article class="feed-post feed-bg-2">
+                <div class="feed-gradient"></div>
+
+                <div class="feed-club-info">
+                    <div class="feed-club-avatar"></div>
+                    <div class="feed-club-text">Night Owls &bull; Há 5h</div>
+                </div>
+
+                <div class="feed-stamp">
+                    <div class="feed-stamp-text">5.0 KM | PACE: 5:15/KM</div>
+                </div>
+
+                <div class="feed-reactions">
+                    <button type="button" class="feed-action btn-like" aria-label="Gostar">
+                        <span class="feed-icon">🔥</span>
+                        <span class="feed-action-count">89</span>
+                    </button>
+                    <button type="button" class="feed-action btn-comment" aria-label="Comentários">
+                        <span class="feed-icon">💬</span>
+                        <span class="feed-action-count">4</span>
+                    </button>
+                    <button type="button" class="feed-action btn-share" aria-label="Partilhar">
+                        <span class="feed-icon feed-icon-share">🚀</span>
+                    </button>
+                </div>
+            </article>
+        </div>
+    </section>
+
+    <!-- VIEW 5: ADMIN (PAINEL DO CAPITÃO) -->
     <section id="view-admin" class="spa-view hidden">
         <header class="admin-top-nav">
-            <button id="adminBackBtn" class="admin-back-btn">←</button>
+            <button type="button" id="adminBackBtn" class="admin-back-btn" aria-label="Voltar">←</button>
             <div class="admin-header-title">PAINEL DO CAPITÃO</div>
-            <div style="width: 24px;"></div>
+            <button type="button" id="logoutBtn" class="admin-logout-btn" aria-label="Terminar sessão">Sair</button>
         </header>
 
         <main class="admin-content-area">
             <div class="admin-overview-card">
+                <div id="adminGroupBadge" class="group-badge hidden"></div>
                 <div class="admin-card-title">TREINO DE TERÇA</div>
-                <div class="admin-card-number">45</div>
+                <div class="admin-card-number">0</div>
                 <div class="admin-card-subtitle">MEMBROS CONFIRMADOS</div>
             </div>
 
             <div class="admin-pace-section">
                 <div class="admin-section-title">DISTRIBUIÇÃO DE RITMOS</div>
 
-                <div class="admin-pace-item">
+                <div class="admin-pace-item" data-pace="coelho">
                     <div class="admin-pace-header">
                         <span>Coelho (&lt; 4:30)</span>
-                        <span class="admin-pace-count">15</span>
+                        <span class="admin-pace-count">0</span>
                     </div>
                     <div class="admin-progress-bg">
                         <div class="admin-progress-fill fill-coelho"></div>
@@ -320,10 +370,10 @@
                     <div class="admin-pace-names" id="names-coelho"></div>
                 </div>
 
-                <div class="admin-pace-item active-pace">
+                <div class="admin-pace-item" data-pace="medio">
                     <div class="admin-pace-header">
                         <span>Médio (5:00 - 6:00)</span>
-                        <span class="admin-pace-count">20</span>
+                        <span class="admin-pace-count">0</span>
                     </div>
                     <div class="admin-progress-bg">
                         <div class="admin-progress-fill fill-medio"></div>
@@ -331,10 +381,10 @@
                     <div class="admin-pace-names" id="names-medio"></div>
                 </div>
 
-                <div class="admin-pace-item">
+                <div class="admin-pace-item" data-pace="social">
                     <div class="admin-pace-header">
                         <span>Social (&gt; 6:30)</span>
-                        <span class="admin-pace-count">8</span>
+                        <span class="admin-pace-count">0</span>
                     </div>
                     <div class="admin-progress-bg">
                         <div class="admin-progress-fill fill-social"></div>
@@ -342,10 +392,10 @@
                     <div class="admin-pace-names" id="names-social"></div>
                 </div>
 
-                <div class="admin-pace-item">
+                <div class="admin-pace-item" data-pace="caminhada">
                     <div class="admin-pace-header">
                         <span>Caminhada</span>
-                        <span class="admin-pace-count">2</span>
+                        <span class="admin-pace-count">0</span>
                     </div>
                     <div class="admin-progress-bg">
                         <div class="admin-progress-fill fill-caminhada"></div>
@@ -356,7 +406,7 @@
         </main>
 
         <div class="admin-bottom-action">
-            <button class="admin-massive-cta">
+            <button type="button" id="adminStartBtn" class="admin-massive-cta">
                 <span class="admin-cta-title">INICIAR TREINO</span>
                 <span class="admin-cta-subtitle">ATIVA A ROLETA GEOLOCALIZADA</span>
             </button>
@@ -365,7 +415,7 @@
 
     <!-- Supabase JS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/app.js"></script>
+    <script type="module" src="js/app.js"></script>
 </body>
 
 </html>

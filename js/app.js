@@ -1,131 +1,351 @@
+import {
+    createSupabaseClient,
+    formatPaceFromSeconds,
+    getOAuthRedirectUrl,
+    parsePaceToSeconds,
+    REQUEST_TIMEOUT_MS,
+    withTimeout
+} from './supabase.js';
+import {
+    isDevMode,
+    registerServiceWorker,
+    showToast,
+    triggerRouletteAlert
+} from './ui.js';
+import { createCameraController } from './camera.js';
+import { createRevealController } from './reveal.js';
+
+registerServiceWorker();
+
 document.addEventListener('DOMContentLoaded', () => {
-    console.log("Current URL:", window.location.href);
+    const supabase = createSupabaseClient();
+    if (!supabase) return;
 
-    // --- SUPABASE CONFIG ---
-    const supabaseUrl = 'https://uslkwgjhiokbveaegsbn.supabase.co';
-    const supabaseKey = 'sb_publishable_o8KSgp6Ij2Ia3llmsXGwLQ_jA14M8jS';
-    const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
-
-    // --- STATE MANAGEMENT / ROUTING ---
-    const viewHome = document.getElementById('view-home');
-    const viewCamera = document.getElementById('view-camera');
-    const viewReveal = document.getElementById('view-reveal');
+    // --- DOM REFERENCES ---
+    const viewLoading = document.getElementById('view-loading');
     const viewOnboarding = document.getElementById('view-onboarding');
     const viewCompleteProfile = document.getElementById('view-complete-profile');
+    const viewHome = document.getElementById('view-home');
+    const viewCamera = document.getElementById('view-camera');
     const viewReward = document.getElementById('view-reward');
+    const viewReveal = document.getElementById('view-reveal');
+    const viewFeed = document.getElementById('view-feed');
+    const viewAdmin = document.getElementById('view-admin');
 
-    function showView(viewElement) {
-        // Hide all
-        viewHome.classList.add('hidden');
-        if (viewCamera) viewCamera.classList.add('hidden');
-        if (viewReveal) viewReveal.classList.add('hidden');
-        const viewFeed = document.getElementById('view-feed');
-        if (viewFeed) viewFeed.classList.add('hidden');
-        const viewAdmin = document.getElementById('view-admin');
-        if (viewAdmin) viewAdmin.classList.add('hidden');
-        if (viewOnboarding) viewOnboarding.classList.add('hidden');
-        if (viewCompleteProfile) viewCompleteProfile.classList.add('hidden');
-        if (viewReward) viewReward.classList.add('hidden');
+    const allViews = [
+        viewLoading,
+        viewOnboarding,
+        viewCompleteProfile,
+        viewHome,
+        viewCamera,
+        viewReward,
+        viewReveal,
+        viewFeed,
+        viewAdmin
+    ].filter(Boolean);
 
-        // Show target
-        setTimeout(() => {
-            viewElement.classList.remove('hidden');
-        }, 50); // slight delay for smooth transition setup
-    }
+    const devTriggerBtn = document.getElementById('devTriggerAlarm');
+    const homeGroupBadge = document.getElementById('homeGroupBadge');
+    const adminGroupBadge = document.getElementById('adminGroupBadge');
+    const adminTriggerBtn = document.getElementById('adminTriggerBtn');
 
-    // --- AUTHENTICATION & ROUTING LOGIC ---
+    // --- APP STATE ---
     let currentUser = null;
     let currentProfile = null;
+    let activeView = viewLoading;
+    let showViewTimer = null;
+    let authResolved = false;
+    let isEditingProfile = false;
+    let latestGroupPhotoUrl = '';
 
+    function getActiveUserName() {
+        return (
+            currentProfile?.full_name ||
+            currentUser?.user_metadata?.full_name ||
+            currentUser?.email?.split('@')[0] ||
+            'Atleta'
+        );
+    }
+
+    function getActiveGroupCode() {
+        return currentProfile?.current_group_code || 'NO_GROUP';
+    }
+
+    // --- CONTROLLERS ---
+    const revealController = createRevealController({
+        onBack: () => showView(viewHome)
+    });
+
+    const cameraController = createCameraController({
+        supabase,
+        getActiveGroupCode,
+        getActiveUserName,
+        onClose: () => showView(viewHome),
+        onUploadSuccess: (publicUrl) => openRewardView(publicUrl)
+    });
+
+    // --- VIEW ROUTING ---
+    function showView(viewElement) {
+        if (!viewElement) return;
+        clearTimeout(showViewTimer);
+
+        if (activeView === viewCamera && viewElement !== viewCamera) {
+            cameraController.reset();
+        }
+        if (activeView === viewHome && viewElement !== viewHome) {
+            closeHomeModal();
+        }
+
+        allViews.forEach((v) => v.classList.add('hidden'));
+        activeView = viewElement;
+
+        showViewTimer = setTimeout(() => {
+            viewElement.classList.remove('hidden');
+        }, 40);
+    }
+
+    function openCameraFlow() {
+        showView(viewCamera);
+        cameraController.open();
+    }
+
+    function openRewardView(photoUrl) {
+        latestGroupPhotoUrl = photoUrl || '';
+        const rewardImg = document.getElementById('rewardImage');
+        if (rewardImg && photoUrl) {
+            rewardImg.src = photoUrl;
+        }
+        cameraController.hideLoading();
+        injectGroupPostInFeed(photoUrl);
+        showView(viewReward);
+    }
+
+    function openRevealWithPhoto(photoUrl) {
+        const gCode = getActiveGroupCode();
+        const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
+        revealController.setData({
+            photoUrl: photoUrl || latestGroupPhotoUrl,
+            tagText: `TRÉXIMO • ${gCode}`,
+            distanceText: 'TREINO FEITO',
+            paceText: `PACE MÉDIO: ${paceFormatted}/KM`
+        });
+        showView(viewReveal);
+    }
+
+    function updateGroupUI(profile) {
+        const groupCode = profile?.current_group_code;
+
+        if (homeGroupBadge) {
+            if (groupCode) {
+                homeGroupBadge.textContent = `GRUPO ${groupCode} ✎`;
+                homeGroupBadge.classList.remove('hidden');
+            } else {
+                homeGroupBadge.classList.add('hidden');
+            }
+        }
+
+        if (adminGroupBadge) {
+            if (groupCode) {
+                adminGroupBadge.textContent = `GRUPO ${groupCode}`;
+                adminGroupBadge.classList.remove('hidden');
+            } else {
+                adminGroupBadge.classList.add('hidden');
+            }
+        }
+
+        // Respeita role='captain' caso a migração SQL já tenha sido aplicada; caso contrário mantém visível
+        if (adminTriggerBtn) {
+            const hasExplicitRole = typeof profile?.role === 'string' && profile.role.length > 0;
+            const canAccessAdmin = !hasExplicitRole || profile.role === 'captain';
+            adminTriggerBtn.classList.toggle('hidden', !canAccessAdmin);
+        }
+    }
+
+    function prefillProfileForm(profile) {
+        if (!profile) return;
+        const heightInput = document.getElementById('profileHeight');
+        const weightInput = document.getElementById('profileWeight');
+        const paceInput = document.getElementById('profilePace');
+        const levelSelect = document.getElementById('profileLevel');
+        const groupInput = document.getElementById('profileGroup');
+
+        if (heightInput && profile.height_cm) heightInput.value = profile.height_cm;
+        if (weightInput && profile.weight_kg) weightInput.value = profile.weight_kg;
+        if (paceInput && profile.pace_avg) paceInput.value = formatPaceFromSeconds(profile.pace_avg);
+        if (levelSelect && profile.athlete_level) levelSelect.value = profile.athlete_level;
+        if (groupInput && profile.current_group_code) groupInput.value = profile.current_group_code;
+    }
+
+    function openProfileView({ editMode = false } = {}) {
+        isEditingProfile = editMode;
+        const titleEl = document.getElementById('profileTitle');
+        const subtitleEl = document.getElementById('profileSubtitle');
+        const cancelBtn = document.getElementById('profileCancelBtn');
+        const saveBtn = document.getElementById('saveProfileBtn');
+
+        if (titleEl) titleEl.textContent = editMode ? 'EDITAR PERFIL' : 'QUASE LÁ';
+        if (subtitleEl) {
+            subtitleEl.textContent = editMode
+                ? 'ATUALIZA OS TEUS DADOS OU TROCA DE GRUPO.'
+                : 'PREENCHE O TEU PERFIL PARA ENTRAR NO GRUPO.';
+        }
+        if (saveBtn) saveBtn.textContent = editMode ? 'Guardar Alterações' : 'Guardar e Entrar';
+        if (cancelBtn) cancelBtn.classList.toggle('hidden', !editMode);
+
+        prefillProfileForm(currentProfile);
+        showView(viewCompleteProfile);
+    }
+
+    // --- AUTH & PROFILE ROUTING ---
     async function checkUserProfile(userId) {
         if (!userId) return null;
         try {
-            const { data, error } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', userId)
-                .single();
+            const { data, error } = await withTimeout(
+                supabase.from('profiles').select('*').eq('id', userId).single(),
+                REQUEST_TIMEOUT_MS,
+                'Timeout ao carregar o perfil.'
+            );
 
-            // PGRST116 means zero rows found, totally normal for new signups
             if (error && error.code !== 'PGRST116') {
-                console.error("Profile fetch error:", error);
+                console.error('Erro ao obter perfil:', error);
                 return null;
             }
-            return data;
+            return data || null;
         } catch (err) {
-            console.error("Profile check failed:", err);
+            console.error('Falha ao verificar perfil:', err);
             return null;
         }
     }
 
-    supabase.auth.onAuthStateChange(async (event, session) => {
+    const homeInButton = document.getElementById('homeInButton');
+
+    function resetCheckInButton() {
+        if (!homeInButton) return;
+        homeInButton.textContent = 'IN';
+        homeInButton.classList.remove('checked-in');
+        homeInButton.disabled = false;
+    }
+
+    function setCheckedInState() {
+        if (!homeInButton) return;
+        homeInButton.textContent = 'DENTRO';
+        homeInButton.classList.add('checked-in');
+    }
+
+    async function syncCheckInStatus() {
+        resetCheckInButton();
+        const gCode = getActiveGroupCode();
+        const uName = getActiveUserName();
+        if (!gCode || gCode === 'NO_GROUP') return;
+
         try {
-            console.log("Sessão detetada, a carregar perfil...");
+            const { data, error } = await supabase
+                .from('checkins')
+                .select('name')
+                .eq('group_code', gCode)
+                .eq('name', uName)
+                .limit(1);
+
+            if (!error && Array.isArray(data) && data.length > 0) {
+                setCheckedInState();
+            }
+        } catch (err) {
+            console.error('Erro ao sincronizar check-in:', err);
+        }
+    }
+
+    async function syncLatestGroupPhoto() {
+        const gCode = getActiveGroupCode();
+        if (!gCode || gCode === 'NO_GROUP') return;
+
+        try {
+            const { data, error } = await supabase
+                .from('roulette_spins')
+                .select('photo_url, chosen_name')
+                .eq('group_code', gCode)
+                .limit(1);
+
+            if (!error && Array.isArray(data) && data[0]?.photo_url) {
+                latestGroupPhotoUrl = data[0].photo_url;
+                injectGroupPostInFeed(data[0].photo_url, data[0].chosen_name);
+            }
+        } catch (err) {
+            console.error('Erro ao carregar foto do grupo:', err);
+        }
+    }
+
+    async function handleLogout() {
+        try {
+            await supabase.auth.signOut();
+            showToast('Sessão terminada.', 2500, 'light');
+        } catch (err) {
+            console.error('Erro ao terminar sessão:', err);
+            showToast('Não foi possível terminar a sessão.', 3000, 'error');
+        }
+    }
+
+    setTimeout(() => {
+        if (!authResolved && activeView === viewLoading) {
+            showView(viewOnboarding);
+        }
+    }, REQUEST_TIMEOUT_MS);
+
+    supabase.auth.onAuthStateChange(async (event, session) => {
+        authResolved = true;
+
+        try {
+            if (event === 'TOKEN_REFRESHED' && session) {
+                currentUser = session.user;
+                return;
+            }
 
             if (!session) {
-                // No user logged in
                 currentUser = null;
                 currentProfile = null;
+                latestGroupPhotoUrl = '';
+                supabase.removeAllChannels();
                 localStorage.removeItem('userName');
                 localStorage.removeItem('groupCode');
-
-                if (window.location.hash.includes('access_token')) {
-                    console.log("Auth callback detected, forcing session resolution mapping...");
-                }
-
-                // Never leave a black screen. Unconditionally show onboarding if session is null.
+                resetCheckInButton();
+                updateGroupUI(null);
                 showView(viewOnboarding);
                 return;
             }
 
             currentUser = session.user;
+            const profile = await checkUserProfile(currentUser.id);
 
-            // EMERGENCY FIX: FORCE RENDER BEFORE AWAITING DB TO PREVENT BLACK SCREEN
-            console.log("A forçar exibição do formulário de perfil...");
-            if (viewCompleteProfile) {
-                viewCompleteProfile.classList.remove('hidden');
-                showView(viewCompleteProfile);
-            } else {
-                showView(viewOnboarding);
-            }
-
-            const profile = await checkUserProfile(currentUser?.id);
-
-            // Se a consulta à tabela profiles retornar erro ou vier vazia, já estamos no ecrã certo
-            if (!profile || !profile?.height_cm || !profile?.current_group_code) {
-                console.log("State: User authenticated, no profile found. Keeping Profile View open.");
-                // Nunca deixes a função terminar sem chamar um showView (já chamámos acima)
+            if (!profile || !profile.height_cm || !profile.current_group_code) {
+                currentProfile = profile;
+                openProfileView({ editMode: false });
                 return;
             }
 
-            // Complete profile
             currentProfile = profile;
+            localStorage.setItem('userName', profile.full_name || getActiveUserName());
+            localStorage.setItem('groupCode', profile.current_group_code);
 
-            // Reconnect Realtime Roulette Listener on Auth Success
-            connectRouletteListener(profile?.current_group_code, profile?.full_name);
+            updateGroupUI(profile);
+            connectRouletteListener(profile.current_group_code, profile.full_name);
+            syncCheckInStatus();
+            syncLatestGroupPhoto();
             showView(viewHome);
-
         } catch (err) {
-            console.error("Critical Auth Router Crash:", err);
-            // Absolute emergency fallback ensures screen never stays black
-            if (viewCompleteProfile) {
-                viewCompleteProfile.classList.remove('hidden');
-                showView(viewCompleteProfile);
-            } else if (viewOnboarding) {
-                showView(viewOnboarding);
-            }
+            console.error('Erro crítico no router de autenticação:', err);
+            if (currentUser) openProfileView({ editMode: false });
+            else showView(viewOnboarding);
         }
     });
 
     // --- SUPABASE REALTIME (ROLETA) ---
     function connectRouletteListener(userGroup, userName) {
-        const uName = userName || (currentUser?.user_metadata?.full_name) || "Atleta";
-        const groupCode = userGroup || "NO_GROUP";
+        const uName = userName || getActiveUserName();
+        const groupCode = userGroup || 'NO_GROUP';
 
-        // Avoid duplicate subscriptions
         supabase.removeAllChannels();
 
-        supabase.channel('public:roulette_spins')
+        supabase
+            .channel(`public:roulette_spins:${groupCode}`)
             .on(
                 'postgres_changes',
                 { event: 'INSERT', schema: 'public', table: 'roulette_spins' },
@@ -144,575 +364,549 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function handleRoletaEvent(payload, activeUserName, activeGroupCode) {
-        const newRow = payload.new;
+        const newRow = payload?.new;
+        if (!newRow || newRow.group_code !== activeGroupCode) return;
 
-        // Ignore if it's for another group
-        if (newRow.group_code !== activeGroupCode) return;
-
-        // REWARD BROADCAST MATCH (IF PHOTO EXISTS)
         if (newRow.photo_url) {
-            const rewardImg = document.getElementById('rewardImage');
-            if (rewardImg) rewardImg.src = newRow.photo_url;
-
-            showView(viewReward);
+            openRewardView(newRow.photo_url);
             return;
         }
 
-        // SELECTION BROADCAST MATCH
         if (newRow.chosen_name === activeUserName) {
-            // VICTIM FLOW
-            showView(viewCamera);
-            startCameraFeed(); // Mount the UserMedia feed
-
-            // Show notification briefly without native alert for better UX
-            const toast = document.getElementById('globalToast');
-            if (toast) {
-                toast.textContent = "FOSTE ESCOLHIDO! Tira a foto!";
-                toast.classList.remove('hidden');
-                toast.style.backgroundColor = 'var(--text-main)';
-                toast.style.color = 'var(--bg-primary)';
-
-                setTimeout(() => {
-                    toast.classList.add('hidden');
-                    toast.style.backgroundColor = '';
-                    toast.style.color = '';
-                }, 4000);
-            }
-
-            // Trigger camera start logic (mocked logic already exists, we start countdown)
-            startCameraCountdown();
+            triggerRouletteAlert();
+            openCameraFlow();
+            showToast('FOSTE ESCOLHIDO! Tira a foto!', 4000, 'light');
         } else {
-            // OTHER USERS FLOW
-            // Don't alert if we're just updating the photo_url payload (which starts the reward broadcast)
-            if (!newRow.photo_url) {
-                alert(`O Capitão escolheu: ${newRow.chosen_name}! Prepara-te para a foto de grupo.`);
-            }
+            showToast(`O Capitão escolheu ${newRow.chosen_name}! Prepara-te para a foto.`, 4500, 'volt');
         }
     }
 
-    // --- ONBOARDING & PROFILE EVENT LOGIC ---
-    const loginGoogleBtn = document.getElementById('loginGoogleBtn');
-    const loginEmailBtn = document.getElementById('loginEmailBtn');
-    const registerEmailBtn = document.getElementById('registerEmailBtn');
+    // --- ONBOARDING & PROFILE EVENTS ---
+    const authForm = document.getElementById('authForm');
     const authEmail = document.getElementById('authEmail');
     const authPassword = document.getElementById('authPassword');
+    const loginEmailBtn = document.getElementById('loginEmailBtn');
+    const registerEmailBtn = document.getElementById('registerEmailBtn');
+    const loginGoogleBtn = document.getElementById('loginGoogleBtn');
 
-    if (loginGoogleBtn) {
-        loginGoogleBtn.addEventListener('click', async () => {
-            console.log('Google button clicked');
-            try {
-                const { error } = await supabase.auth.signInWithOAuth({
-                    provider: 'google',
-                    options: {
-                        redirectTo: 'https://miguelmarques7.github.io/treximo/index.html'
-                    }
-                });
-                if (error) throw error;
-            } catch (err) {
-                console.error("Google Login failed:", err);
-                alert(err.message || "Erro ao inciar sessão com o Google.");
-            }
-        });
-    } else {
-        console.error('Google Btn missing');
-    }
-
-    if (loginEmailBtn) {
-        loginEmailBtn.addEventListener('click', async () => {
-            console.log('Login Email button clicked');
+    if (authForm) {
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
             const email = authEmail?.value.trim();
             const password = authPassword?.value;
-            if (!email || !password) return alert('Preenche o email e a password.');
 
-            loginEmailBtn.textContent = 'A ENTRAR...';
+            if (!email || !password) {
+                showToast('Preenche o email e a password.', 3000, 'error');
+                return;
+            }
+
+            if (loginEmailBtn) {
+                loginEmailBtn.textContent = 'A ENTRAR...';
+                loginEmailBtn.disabled = true;
+            }
+
             try {
                 const { error } = await supabase.auth.signInWithPassword({ email, password });
                 if (error) throw error;
             } catch (err) {
-                console.error("Email Login failed:", err);
-                alert(err.message);
+                console.error('Erro no login por email:', err);
+                showToast(err.message || 'Credenciais inválidas.', 3500, 'error');
             } finally {
-                loginEmailBtn.textContent = 'ENTRAR';
+                if (loginEmailBtn) {
+                    loginEmailBtn.textContent = 'ENTRAR';
+                    loginEmailBtn.disabled = false;
+                }
             }
         });
-    } else {
-        console.error('Email Login Btn missing');
     }
 
     if (registerEmailBtn) {
-        registerEmailBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            console.log('Register Email button clicked');
+        registerEmailBtn.addEventListener('click', async () => {
             const email = authEmail?.value.trim();
             const password = authPassword?.value;
-            if (!email || !password) return alert('Preenche o email e a password para registar.');
 
-            try {
-                const { error } = await supabase.auth.signUp({ email, password });
-                if (error) throw error;
-                alert('Registo com sucesso! Verifica o teu email.');
-            } catch (err) {
-                console.error("Registration failed:", err);
-                alert(err.message);
+            if (!email || !password) {
+                showToast('Preenche o email e a password para registar.', 3000, 'error');
+                return;
             }
-        });
-    } else {
-        console.error('Register Email Btn missing');
-    }
-
-    const saveProfileBtn = document.getElementById('saveProfileBtn');
-    if (saveProfileBtn) {
-        saveProfileBtn.addEventListener('click', async () => {
-            if (!currentUser) return;
-
-            const height = document.getElementById('profileHeight').value;
-            const weight = document.getElementById('profileWeight').value;
-            const pace = document.getElementById('profilePace').value;
-            const level = document.getElementById('profileLevel').value;
-            let group = document.getElementById('profileGroup').value;
-
-            if (!height || !weight || !pace || !level || !group) {
-                alert('Preenche todos os campos corretamente.');
+            if (password.length < 6) {
+                showToast('A password deve ter pelo menos 6 caracteres.', 3000, 'error');
                 return;
             }
 
-            group = group.trim().toUpperCase();
+            registerEmailBtn.disabled = true;
+            try {
+                const { error } = await supabase.auth.signUp({ email, password });
+                if (error) throw error;
+                showToast('Registo criado! Verifica o teu email.', 4000, 'volt');
+            } catch (err) {
+                console.error('Erro no registo:', err);
+                showToast(err.message || 'Erro ao criar conta.', 3500, 'error');
+            } finally {
+                registerEmailBtn.disabled = false;
+            }
+        });
+    }
 
-            saveProfileBtn.textContent = 'A Guardar...';
-            saveProfileBtn.disabled = true;
+    if (loginGoogleBtn) {
+        loginGoogleBtn.addEventListener('click', async () => {
+            loginGoogleBtn.disabled = true;
+            try {
+                const { error } = await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: { redirectTo: getOAuthRedirectUrl() }
+                });
+                if (error) throw error;
+            } catch (err) {
+                console.error('Erro no login com Google:', err);
+                showToast(err.message || 'Erro ao iniciar sessão com o Google.', 3500, 'error');
+                loginGoogleBtn.disabled = false;
+            }
+        });
+    }
+
+    const profileForm = document.getElementById('profileForm');
+    const saveProfileBtn = document.getElementById('saveProfileBtn');
+    const profileCancelBtn = document.getElementById('profileCancelBtn');
+    const profileLogoutBtn = document.getElementById('profileLogoutBtn');
+
+    if (profileLogoutBtn) {
+        profileLogoutBtn.addEventListener('click', handleLogout);
+    }
+
+    if (profileCancelBtn) {
+        profileCancelBtn.addEventListener('click', () => {
+            isEditingProfile = false;
+            showView(viewHome);
+        });
+    }
+
+    if (homeGroupBadge) {
+        homeGroupBadge.addEventListener('click', () => {
+            openProfileView({ editMode: true });
+        });
+    }
+
+    if (profileForm) {
+        profileForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const heightNum = Number(document.getElementById('profileHeight')?.value);
+            const weightNum = Number(document.getElementById('profileWeight')?.value);
+            const paceSeconds = parsePaceToSeconds(document.getElementById('profilePace')?.value);
+            const level = document.getElementById('profileLevel')?.value;
+            const group = String(document.getElementById('profileGroup')?.value || '')
+                .trim()
+                .toUpperCase();
+
+            if (!heightNum || heightNum < 100 || heightNum > 250) {
+                showToast('Indica uma altura válida (100 a 250 cm).', 3000, 'error');
+                return;
+            }
+            if (!weightNum || weightNum < 30 || weightNum > 250) {
+                showToast('Indica um peso válido (30 a 250 kg).', 3000, 'error');
+                return;
+            }
+            if (!paceSeconds) {
+                showToast('Indica um pace válido (ex: 05:30).', 3000, 'error');
+                return;
+            }
+            if (!level || !group) {
+                showToast('Preenche todos os campos corretamente.', 3000, 'error');
+                return;
+            }
+
+            if (saveProfileBtn) {
+                saveProfileBtn.textContent = 'A Guardar...';
+                saveProfileBtn.disabled = true;
+            }
 
             try {
-                // Determine full name from metadata if possible
-                const uName = currentUser.user_metadata?.full_name || "Atleta";
+                const uName =
+                    currentUser.user_metadata?.full_name ||
+                    currentUser.email?.split('@')[0] ||
+                    'Atleta';
 
-                // Parse pace "MM:SS" into total integer seconds to prevent 400 Bad Request on numeric columns
-                let paceSeconds = 0;
-                if (pace.includes(':')) {
-                    const [m, s] = pace.split(':');
-                    paceSeconds = (parseInt(m) || 0) * 60 + (parseInt(s) || 0);
-                } else {
-                    paceSeconds = Number(pace) || 0;
-                }
-
-                const profileData = {
-                    id: currentUser.id,
+                const baseFields = {
                     full_name: uName,
                     avatar_url: currentUser.user_metadata?.avatar_url || '',
                     username: currentUser.email?.split('@')[0] || `user_${Date.now()}`,
-                    height_cm: Number(height) || 0,
-                    weight_kg: Number(weight) || 0,
-                    pace_avg: Number(paceSeconds) || 0,
-                    athlete_level: level || 'INICIANTE',
-                    current_group_code: group || 'OFF'
+                    height_cm: heightNum,
+                    weight_kg: weightNum,
+                    pace_avg: paceSeconds,
+                    athlete_level: level || 'Iniciante',
+                    current_group_code: group
                 };
 
-                console.log("Data being sent to Supabase Profiles:", profileData);
-                console.log('A iniciar INSERT no Supabase...');
+                const profileData = { id: currentUser.id, ...baseFields };
 
-                // Protect against silent network hangs: race Supabase against a 5-second timeout
-                const timeoutPromise = new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error("O pedido ao Supabase demorou mais de 5 segundos a responder. Timeout!")), 5000)
-                );
+                let { error } = isEditingProfile
+                    ? await withTimeout(
+                          supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
+                          REQUEST_TIMEOUT_MS,
+                          'Timeout ao atualizar perfil no Supabase.'
+                      )
+                    : await withTimeout(
+                          supabase.from('profiles').insert(profileData),
+                          REQUEST_TIMEOUT_MS,
+                          'Timeout ao criar perfil no Supabase.'
+                      );
 
-                let supabaseRequest = supabase
-                    .from('profiles')
-                    .insert(profileData);
-
-                let { error } = await Promise.race([supabaseRequest, timeoutPromise]);
-
-                // Se o erro for de conflito (já existe), tentamos o UPDATE diretamente
-                if (error && (error.code === '23505' || error.message?.toLowerCase().includes('duplicate') || error.message?.toLowerCase().includes('already exists'))) {
-                    console.log('Perfil já existe (Insert falhou com conflito). A tentar UPDATE explicito...');
-
-                    const updatePayload = {
-                        full_name: uName,
-                        avatar_url: currentUser.user_metadata?.avatar_url || '',
-                        username: currentUser.email?.split('@')[0] || `user_${Date.now()}`,
-                        height_cm: Number(height) || 0,
-                        weight_kg: Number(weight) || 0,
-                        pace_avg: Number(paceSeconds) || 0,
-                        athlete_level: level || 'INICIANTE',
-                        current_group_code: group || 'OFF'
-                    };
-
-                    const updateRequest = supabase
-                        .from('profiles')
-                        .update(updatePayload)
-                        .eq('id', currentUser.id);
-
-                    const updateResult = await Promise.race([updateRequest, timeoutPromise]);
+                if (
+                    !isEditingProfile &&
+                    error &&
+                    (error.code === '23505' ||
+                        error.message?.toLowerCase().includes('duplicate') ||
+                        error.message?.toLowerCase().includes('already exists'))
+                ) {
+                    const updateResult = await withTimeout(
+                        supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
+                        REQUEST_TIMEOUT_MS,
+                        'Timeout ao atualizar perfil no Supabase.'
+                    );
                     error = updateResult.error;
                 }
 
-                if (error) {
-                    console.error("Full Supabase Error:", error);
-                    throw error;
-                }
+                if (error) throw error;
 
-                // Update Local Storage
+                currentProfile = { ...(currentProfile || {}), ...profileData };
+                isEditingProfile = false;
                 localStorage.setItem('userName', uName);
                 localStorage.setItem('groupCode', group);
 
-                // Transition to Home
+                updateGroupUI(currentProfile);
+                connectRouletteListener(group, uName);
+                syncCheckInStatus();
+                syncLatestGroupPhoto();
                 showView(viewHome);
-
+                showToast('Perfil guardado!', 2500, 'volt');
             } catch (err) {
-                console.error("Profile save error wrapper caught:", err);
-                alert("Erro ao guardar o perfil. Verifica a consola para mais destalhes.");
+                console.error('Erro ao guardar perfil:', err);
+                showToast(
+                    err.message || 'Erro ao guardar o perfil. Verifica a consola para mais detalhes.',
+                    4000,
+                    'error'
+                );
             } finally {
-                saveProfileBtn.textContent = 'Guardar e Entrar';
-                saveProfileBtn.disabled = false;
+                if (saveProfileBtn) {
+                    saveProfileBtn.textContent = isEditingProfile
+                        ? 'Guardar Alterações'
+                        : 'Guardar e Entrar';
+                    saveProfileBtn.disabled = false;
+                }
             }
         });
     }
 
     // --- DEV TRIGGER ROUTING ---
-    const devTriggerBtn = document.getElementById('devTriggerAlarm');
-    devTriggerBtn.addEventListener('click', () => {
-        showView(viewCamera);
-        startCameraCountdown();
-    });
-
+    if (devTriggerBtn && isDevMode()) {
+        devTriggerBtn.classList.remove('hidden');
+        devTriggerBtn.addEventListener('click', () => {
+            triggerRouletteAlert();
+            openCameraFlow();
+        });
+    }
 
     // --- HOME EVENT LOGIC ---
-    const homeInButton = document.getElementById('homeInButton');
     const homePaceModal = document.getElementById('homePaceModal');
     const homeModalOverlay = document.getElementById('homeModalOverlay');
     const homePaceBtns = document.querySelectorAll('.home-pace-btn');
 
-    homeInButton.addEventListener('click', () => {
-        if (!homeInButton.classList.contains('checked-in')) {
-            homeModalOverlay.classList.remove('hidden');
-            homePaceModal.classList.remove('hidden');
-            // Allow browser paint
-            setTimeout(() => {
-                homePaceModal.style.transform = 'translate(-50%, 0)';
-            }, 10);
+    function openHomeModal() {
+        if (!homeModalOverlay || !homePaceModal) return;
+        homeModalOverlay.classList.add('is-open');
+        homePaceModal.classList.add('is-open');
+        homeModalOverlay.setAttribute('aria-hidden', 'false');
+        homePaceModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeHomeModal() {
+        if (!homeModalOverlay || !homePaceModal) return;
+        homePaceModal.classList.remove('is-open');
+        homeModalOverlay.classList.remove('is-open');
+        homeModalOverlay.setAttribute('aria-hidden', 'true');
+        homePaceModal.setAttribute('aria-hidden', 'true');
+    }
+
+    if (homeInButton) {
+        homeInButton.addEventListener('click', () => {
+            if (!homeInButton.classList.contains('checked-in')) {
+                openHomeModal();
+            }
+        });
+    }
+
+    if (homeModalOverlay) {
+        homeModalOverlay.addEventListener('click', closeHomeModal);
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && homePaceModal && homePaceModal.classList.contains('is-open')) {
+            closeHomeModal();
         }
     });
 
-    const closeHomeModal = () => {
-        homePaceModal.style.transform = 'translate(-50%, 100%)';
-        homeModalOverlay.style.opacity = '0';
-
-        setTimeout(() => {
-            homePaceModal.classList.add('hidden');
-            homeModalOverlay.classList.add('hidden');
-            homePaceModal.style.transform = '';
-            homeModalOverlay.style.opacity = '';
-        }, 400);
-    };
-
-    homeModalOverlay.addEventListener('click', closeHomeModal);
-
-    homePaceBtns.forEach(btn => {
+    homePaceBtns.forEach((btn) => {
         btn.addEventListener('click', async () => {
+            if (!homeInButton || homeInButton.classList.contains('checked-in')) return;
+
             const selectedPace = btn.textContent.trim();
-
-            // optimistic UI update
             closeHomeModal();
-            homeInButton.textContent = 'DENTRO';
-            homeInButton.style.color = '#CCFF00';
-            homeInButton.style.backgroundColor = '#333333';
-            homeInButton.classList.add('checked-in');
+            setCheckedInState();
 
-            // Insert to Supabase Checkins Table
             try {
-                const uName = (currentProfile?.full_name) || (currentUser?.user_metadata?.full_name) || "Atleta Anonymous";
-                const gCode = (currentProfile?.current_group_code) || "NO_GROUP";
+                const { error } = await supabase
+                    .from('checkins')
+                    .insert([
+                        {
+                            pace: selectedPace,
+                            name: getActiveUserName(),
+                            group_code: getActiveGroupCode()
+                        }
+                    ]);
 
-                const { error } = await supabase.from('checkins').insert([
-                    { pace: selectedPace, name: uName, group_code: gCode }
-                ]);
-                if (error) console.error("Error inserting check-in:", error);
+                if (error) throw error;
+                showToast(`Check-in confirmado: ${selectedPace}`, 2500, 'volt');
             } catch (err) {
-                console.error("Supabase insert error:", err);
+                console.error('Erro ao registar check-in:', err);
+                resetCheckInButton();
+                showToast('Erro ao registar check-in. Tenta novamente.', 3000, 'error');
             }
         });
     });
 
-
-    // --- CAMERA & UPLOAD LOGIC ---
-    const camVideoFeed = document.getElementById('camVideoFeed');
-    const camCanvas = document.getElementById('camCanvas');
-    const camCountdownEl = document.getElementById('camCountdown');
-    const camShutterBtn = document.getElementById('camShutterBtn');
-    const camFlashOverlay = document.getElementById('camFlashOverlay');
-    const camLoadingOverlay = document.getElementById('camLoadingOverlay');
-    let timerInterval;
-    let cameraStream = null;
-
-    async function startCameraFeed() {
-        if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden'); // Garante que a vista está limpa
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            try {
-                cameraStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'environment' } // Tenta usar a câmara traseira
-                });
-                if (camVideoFeed) camVideoFeed.srcObject = cameraStream;
-            } catch (err) {
-                console.error("Erro ao aceder à câmara:", err);
-                alert("Permissão de câmara negada ou dispositivo indisponível.");
-            }
-        }
-    }
-
-    function stopCameraFeed() {
-        if (cameraStream) {
-            cameraStream.getTracks().forEach(track => track.stop());
-            cameraStream = null;
-        }
-    }
-
-    function startCameraCountdown() {
-        let timeLeft = 60;
-        camCountdownEl.textContent = "01:00";
-        camCountdownEl.style.color = '#FFFFFF';
-
-        timerInterval = setInterval(() => {
-            timeLeft--;
-            if (timeLeft >= 0) {
-                const s = timeLeft.toString().padStart(2, '0');
-                camCountdownEl.textContent = `00:${s}`;
-                if (timeLeft <= 10) camCountdownEl.style.color = '#FF3333';
-            } else {
-                clearInterval(timerInterval);
-            }
-        }, 1000);
-    }
-
-    camShutterBtn.addEventListener('click', async () => {
-        clearInterval(timerInterval); // Para o relógio
-
-        // Efeito de Flash visual
-        camFlashOverlay.classList.remove('hidden');
-        camFlashOverlay.classList.add('active');
-
-        setTimeout(async () => {
-            camFlashOverlay.classList.remove('active');
-            setTimeout(() => camFlashOverlay.classList.add('hidden'), 100);
-
-            // Agora sim, o utilizador clicou, trancamos o ecrã!
-            camLoadingOverlay.classList.remove('hidden');
-
-            // --- INÍCIO DA CAPTURA E UPLOAD ---
-            try {
-                console.log("1. A iniciar o desenho no Canvas...");
-                if (!camVideoFeed || !camCanvas) throw new Error("Falta a tag video ou canvas no HTML");
-
-                // Desenha o frame do vídeo na folha invisível
-                camCanvas.width = camVideoFeed.videoWidth || 1080;
-                camCanvas.height = camVideoFeed.videoHeight || 1920;
-                const ctx = camCanvas.getContext('2d');
-                ctx.drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
-
-                console.log("2. Canvas desenhado. A converter para JPEG...");
-
-                // Comprime a foto
-                const imageBlob = await new Promise(resolve => camCanvas.toBlob(resolve, 'image/jpeg', 0.8));
-                if (!imageBlob) throw new Error("Falha ao gerar a imagem no telemóvel");
-
-                if (typeof stopCameraFeed === 'function') stopCameraFeed(); // Desliga a luz verde da câmara
-
-                console.log("3. Imagem pronta. A enviar para o Supabase Storage...");
-
-                const gCode = (currentProfile?.current_group_code) || "NO_GROUP";
-                const uName = (currentProfile?.full_name) || (currentUser?.user_metadata?.full_name) || "Anonymous";
-                const timeStr = new Date().getTime();
-                const fileName = `${gCode}_${timeStr}.jpg`;
-
-                // Faz o Upload para o cofre
-                const { data: uploadData, error: uploadError } = await supabase
-                    .storage
-                    .from('treximo-photos')
-                    .upload(fileName, imageBlob, { contentType: 'image/jpeg', upsert: true });
-
-                if (uploadError) throw uploadError;
-
-                console.log("4. Upload feito! A avisar a base de dados (Roleta)...");
-
-                // Pede o Link Público da foto
-                const { data: publicUrlData } = supabase.storage.from('treximo-photos').getPublicUrl(fileName);
-                const publicUrl = publicUrlData.publicUrl;
-
-                // Grava o link na tabela para os outros telemóveis ouvirem
-                const { error: dbError } = await supabase
-                    .from('roulette_spins')
-                    .upsert(
-                        { group_code: gCode, chosen_name: uName, photo_url: publicUrl },
-                        { onConflict: 'group_code' }
-                    );
-
-                if (dbError) throw dbError;
-
-                console.log("5. SUCESSO ABSOLUTO! O Realtime vai mudar os ecrãs agora.");
-
-            } catch (err) {
-                // SE ALGO FALHAR, CAI AQUI!
-                console.error("ERRO FATAL NA CÂMARA:", err);
-                camLoadingOverlay.classList.add('hidden'); // Tira o "A ENVIAR..." da frente
-                alert("Erro ao processar a foto: " + err.message);
-            }
-        }, 100); // Fim da espera do flash
-    });
-
-    // --- REWARD EVENT LOGIC ---
+    // --- REWARD EVENTS ---
+    const rewardRevealBtn = document.getElementById('rewardRevealBtn');
     const rewardBackBtn = document.getElementById('rewardBackBtn');
+
+    if (rewardRevealBtn) {
+        rewardRevealBtn.addEventListener('click', () => {
+            openRevealWithPhoto(latestGroupPhotoUrl);
+        });
+    }
+
     if (rewardBackBtn) {
         rewardBackBtn.addEventListener('click', () => {
             showView(viewHome);
         });
     }
 
-    // --- REVEAL EVENT LOGIC ---
-    const revReactionBtns = document.querySelectorAll('.rev-reaction-btn');
-    const revShareBtn = document.getElementById('revShareBtn');
-    const globalToast = document.getElementById('globalToast');
-
-    revReactionBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            btn.classList.add('acted');
-            setTimeout(() => btn.classList.remove('acted'), 300);
-
-            const plusOne = btn.querySelector('.rev-plus-one');
-            plusOne.classList.remove('hidden', 'animate');
-            void plusOne.offsetWidth; // Reflow
-            plusOne.classList.add('animate');
-
-            setTimeout(() => {
-                plusOne.classList.remove('animate');
-                plusOne.classList.add('hidden');
-            }, 800);
-        });
-    });
-
-    revShareBtn.addEventListener('click', () => {
-        globalToast.classList.remove('hidden');
-        setTimeout(() => {
-            globalToast.classList.add('hidden');
-        }, 3000);
-    });
-
-
-    // --- FEED INTERACTIVITY ---
-    const viewFeed = document.getElementById('view-feed');
-
-    // Query the nav buttons from inside the Home view
-    const homeNavFy = viewHome.querySelector('.home-top-nav button:first-child');
-    const homeNavGrupo = viewHome.querySelector('.home-top-nav button:last-child');
-
-    // Query the nav buttons from inside the Feed view
-    const feedNavFy = document.getElementById('navFeedFy');
+    // --- FEED NAVIGATION & DYNAMIC GROUP POST ---
+    const homeNavFy = document.getElementById('navHomeFy');
     const feedNavGrupo = document.getElementById('navFeedGrupo');
+    const feedScroller = document.getElementById('feedScroller');
 
-    function switchToFeed() {
-        // Ensure correct visual states
-        viewHome.classList.add('hidden');
-        setTimeout(() => { viewFeed.classList.remove('hidden'); }, 50);
+    if (homeNavFy && viewFeed) {
+        homeNavFy.addEventListener('click', () => showView(viewFeed));
     }
 
-    function switchToHome() {
-        viewFeed.classList.add('hidden');
-        setTimeout(() => { viewHome.classList.remove('hidden'); }, 50);
+    if (feedNavGrupo && viewHome) {
+        feedNavGrupo.addEventListener('click', () => showView(viewHome));
     }
 
-    homeNavFy.addEventListener('click', switchToFeed);
-    feedNavGrupo.addEventListener('click', switchToHome);
+    function wireFeedActions(root) {
+        root.querySelectorAll('.btn-like').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const icon = btn.querySelector('.feed-icon');
+                const countEl = btn.querySelector('.feed-action-count');
+                const isNowLiked = btn.classList.toggle('is-liked');
 
-    // Liked Interaction
-    const likeBtns = document.querySelectorAll('.btn-like');
-    likeBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const icon = btn.querySelector('.feed-icon');
-            // Toggle liked class
-            icon.classList.toggle('liked');
-
-            // Simple animation effect logic is handled via CSS transform
+                if (icon) icon.classList.toggle('liked', isNowLiked);
+                if (countEl) {
+                    const current = parseInt(countEl.textContent, 10) || 0;
+                    countEl.textContent = String(isNowLiked ? current + 1 : Math.max(0, current - 1));
+                }
+            });
         });
-    });
 
+        root.querySelectorAll('.btn-comment').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                showToast('Comentários disponíveis em breve.', 2200, 'light');
+            });
+        });
 
-    // --- ADMIN EVENT LOGIC (WITH SUPABASE) ---
-    const viewAdmin = document.getElementById('view-admin');
-    const adminTriggerBtn = document.getElementById('adminTriggerBtn');
+        root.querySelectorAll('.btn-share').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const photoUrl = btn.dataset.photoUrl;
+                if (photoUrl) {
+                    openRevealWithPhoto(photoUrl);
+                    return;
+                }
+
+                const shareData = {
+                    title: 'tréximo',
+                    text: 'Treino registado no tréximo!',
+                    url: window.location.href
+                };
+
+                if (navigator.share) {
+                    try {
+                        await navigator.share(shareData);
+                        return;
+                    } catch (err) {
+                        if (err.name === 'AbortError') return;
+                    }
+                }
+                showToast('Link copiado para partilha!', 2500, 'volt');
+            });
+        });
+    }
+
+    function injectGroupPostInFeed(photoUrl, photographerName) {
+        if (!feedScroller || !photoUrl) return;
+
+        const existing = document.getElementById('liveGroupFeedPost');
+        if (existing) existing.remove();
+
+        const gCode = getActiveGroupCode();
+        const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
+        const authorLabel = photographerName ? ` • Foto por ${photographerName}` : '';
+
+        const article = document.createElement('article');
+        article.id = 'liveGroupFeedPost';
+        article.className = 'feed-post';
+        article.style.backgroundImage = `linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url("${photoUrl}")`;
+
+        article.innerHTML = `
+            <div class="feed-gradient"></div>
+            <div class="feed-club-info">
+                <div class="feed-club-avatar"></div>
+                <div class="feed-club-text"></div>
+            </div>
+            <div class="feed-stamp">
+                <div class="feed-stamp-text"></div>
+            </div>
+            <div class="feed-reactions">
+                <button type="button" class="feed-action btn-like" aria-label="Gostar">
+                    <span class="feed-icon">🔥</span>
+                    <span class="feed-action-count">1</span>
+                </button>
+                <button type="button" class="feed-action btn-comment" aria-label="Comentários">
+                    <span class="feed-icon">💬</span>
+                    <span class="feed-action-count">0</span>
+                </button>
+                <button type="button" class="feed-action btn-share" aria-label="Criar Story">
+                    <span class="feed-icon feed-icon-share">🚀</span>
+                </button>
+            </div>
+        `;
+
+        // Use textContent for user-derived values to avoid XSS
+        article.querySelector('.feed-club-text').textContent = `Grupo ${gCode}${authorLabel}`;
+        article.querySelector('.feed-stamp-text').textContent = `TRÉXIMO AO VIVO | PACE: ${paceFormatted}/KM`;
+        article.querySelector('.btn-share').dataset.photoUrl = photoUrl;
+
+        wireFeedActions(article);
+        feedScroller.prepend(article);
+    }
+
+    if (feedScroller) {
+        wireFeedActions(feedScroller);
+    }
+
+    // --- ADMIN EVENT LOGIC (PAINEL DO CAPITÃO) ---
     const adminBackBtn = document.getElementById('adminBackBtn');
-    const adminStartBtn = viewAdmin.querySelector('.admin-massive-cta');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const adminStartBtn = document.getElementById('adminStartBtn');
 
-    // DOM Elements for Supabase Data Injection
-    const adminOverviewNumber = viewAdmin.querySelector('.admin-card-number');
-    const paceCounts = viewAdmin.querySelectorAll('.admin-pace-count'); // [0:Coelho, 1:Medio, 2:Social, 3:Caminhada]
-    const fillCoelho = viewAdmin.querySelector('.fill-coelho');
-    const fillMedio = viewAdmin.querySelector('.fill-medio');
-    const fillSocial = viewAdmin.querySelector('.fill-social');
-    const fillCaminhada = viewAdmin.querySelector('.fill-caminhada');
+    const adminOverviewNumber = viewAdmin?.querySelector('.admin-card-number');
+    const paceItems = viewAdmin?.querySelectorAll('.admin-pace-item') || [];
+    const paceCounts = viewAdmin?.querySelectorAll('.admin-pace-count') || [];
+    const fillCoelho = viewAdmin?.querySelector('.fill-coelho');
+    const fillMedio = viewAdmin?.querySelector('.fill-medio');
+    const fillSocial = viewAdmin?.querySelector('.fill-social');
+    const fillCaminhada = viewAdmin?.querySelector('.fill-caminhada');
 
     async function loadAdminStats() {
         try {
-            const gCode = (currentProfile?.current_group_code) || "NO_GROUP";
+            const gCode = getActiveGroupCode();
             const { data, error } = await supabase
                 .from('checkins')
                 .select('pace, name')
                 .eq('group_code', gCode);
+
             if (error) throw error;
 
-            let total = data.length;
-            let coelho = 0, medio = 0, social = 0, caminhada = 0;
-            let namesCoelho = [], namesMedio = [], namesSocial = [], namesCaminhada = [];
+            const rows = data || [];
+            const total = rows.length;
+            const buckets = {
+                coelho: [],
+                medio: [],
+                social: [],
+                caminhada: []
+            };
 
-            data.forEach(row => {
-                const pName = row.name || "Sem Nome";
-                if (row.pace.includes('Coelho')) { coelho++; namesCoelho.push(pName); }
-                else if (row.pace.includes('Médio')) { medio++; namesMedio.push(pName); }
-                else if (row.pace.includes('Social')) { social++; namesSocial.push(pName); }
-                else if (row.pace.includes('Caminhada')) { caminhada++; namesCaminhada.push(pName); }
+            rows.forEach((row) => {
+                const pName = row.name || 'Sem Nome';
+                const pace = String(row.pace || '');
+                if (pace.includes('Coelho')) buckets.coelho.push(pName);
+                else if (pace.includes('Médio')) buckets.medio.push(pName);
+                else if (pace.includes('Social')) buckets.social.push(pName);
+                else if (pace.includes('Caminhada')) buckets.caminhada.push(pName);
             });
 
-            // Set text counters
-            adminOverviewNumber.textContent = total;
+            const counts = [
+                buckets.coelho.length,
+                buckets.medio.length,
+                buckets.social.length,
+                buckets.caminhada.length
+            ];
+
+            if (adminOverviewNumber) adminOverviewNumber.textContent = String(total);
+
             if (paceCounts.length >= 4) {
-                paceCounts[0].textContent = coelho;
-                paceCounts[1].textContent = medio;
-                paceCounts[2].textContent = social;
-                paceCounts[3].textContent = caminhada;
+                counts.forEach((c, idx) => {
+                    paceCounts[idx].textContent = String(c);
+                });
             }
 
-            // Calculate and Apply Percentages
-            fillCoelho.style.width = total > 0 ? `${(coelho / total) * 100}%` : '0%';
-            fillMedio.style.width = total > 0 ? `${(medio / total) * 100}%` : '0%';
-            fillSocial.style.width = total > 0 ? `${(social / total) * 100}%` : '0%';
-            fillCaminhada.style.width = total > 0 ? `${(caminhada / total) * 100}%` : '0%';
+            const pct = (n) => (total > 0 ? `${(n / total) * 100}%` : '0%');
+            if (fillCoelho) fillCoelho.style.width = pct(counts[0]);
+            if (fillMedio) fillMedio.style.width = pct(counts[1]);
+            if (fillSocial) fillSocial.style.width = pct(counts[2]);
+            if (fillCaminhada) fillCaminhada.style.width = pct(counts[3]);
 
-            // Set Names Lists
+            const maxCount = Math.max(...counts);
+            paceItems.forEach((item, idx) => {
+                item.classList.toggle('active-pace', maxCount > 0 && counts[idx] === maxCount);
+            });
+
             const namesCoelhoEl = document.getElementById('names-coelho');
             const namesMedioEl = document.getElementById('names-medio');
             const namesSocialEl = document.getElementById('names-social');
             const namesCaminhadaEl = document.getElementById('names-caminhada');
 
-            if (namesCoelhoEl) namesCoelhoEl.textContent = namesCoelho.join(', ');
-            if (namesMedioEl) namesMedioEl.textContent = namesMedio.join(', ');
-            if (namesSocialEl) namesSocialEl.textContent = namesSocial.join(', ');
-            if (namesCaminhadaEl) namesCaminhadaEl.textContent = namesCaminhada.join(', ');
-
+            if (namesCoelhoEl) namesCoelhoEl.textContent = buckets.coelho.join(', ');
+            if (namesMedioEl) namesMedioEl.textContent = buckets.medio.join(', ');
+            if (namesSocialEl) namesSocialEl.textContent = buckets.social.join(', ');
+            if (namesCaminhadaEl) namesCaminhadaEl.textContent = buckets.caminhada.join(', ');
         } catch (err) {
-            console.error("Supabase fetch error:", err);
+            console.error('Erro ao carregar estatísticas do admin:', err);
+            showToast('Erro ao carregar dados do grupo.', 3000, 'error');
         }
     }
 
-    adminTriggerBtn.addEventListener('click', () => {
-        showView(viewAdmin);
-        loadAdminStats(); // Fetch live Supabase stats when Admin opens
-    });
+    if (adminTriggerBtn && viewAdmin) {
+        adminTriggerBtn.addEventListener('click', () => {
+            showView(viewAdmin);
+            loadAdminStats();
+        });
+    }
 
-    adminBackBtn.addEventListener('click', () => {
-        showView(viewHome);
-    });
+    if (adminBackBtn) {
+        adminBackBtn.addEventListener('click', () => showView(viewHome));
+    }
+
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', handleLogout);
+    }
 
     if (adminStartBtn) {
         adminStartBtn.addEventListener('click', async () => {
+            adminStartBtn.disabled = true;
             try {
-                const gCode = (currentProfile?.current_group_code) || "NO_GROUP";
-
-                // 1. Fetch all check-ins for the group
+                const gCode = getActiveGroupCode();
                 const { data, error: fetchError } = await supabase
                     .from('checkins')
                     .select('name')
@@ -720,51 +914,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (fetchError) throw fetchError;
 
-                // 2. Validate list
                 if (!data || data.length === 0) {
-                    alert('Nenhum atleta registado neste grupo.');
+                    showToast('Nenhum atleta registado neste grupo.', 3000, 'error');
                     return;
                 }
 
-                // 3. Pick random victim
                 const randomIndex = Math.floor(Math.random() * data.length);
-                const chosenName = data[randomIndex].name || "Atleta Anonymous";
+                const chosenName = data[randomIndex].name || 'Atleta';
 
-                // 4. Update or Insert into roulette_spins (A verdadeira Roleta)
                 const { error: insertError } = await supabase
                     .from('roulette_spins')
                     .upsert(
-                        { group_code: gCode, chosen_name: chosenName, photo_url: null }, // IMPORTANT: Reset past photos!
+                        { group_code: gCode, chosen_name: chosenName, photo_url: null },
                         { onConflict: 'group_code' }
                     );
 
                 if (insertError) throw insertError;
 
-                // 5. Alert success
-                alert(`SISTEMA ARMADO. A vítima escolhida foi: ${chosenName}`);
-
-                // 6. Navigate Home
+                showToast(`SISTEMA ARMADO! Escolhido: ${chosenName}`, 4000, 'volt');
                 showView(viewHome);
             } catch (err) {
-                console.error("Erro na Roleta:", err);
-                alert("Erro ao rodar a roleta. Verifica a ligação à base de dados.");
+                console.error('Erro na Roleta:', err);
+                showToast('Erro ao rodar a roleta. Verifica a ligação.', 3500, 'error');
+            } finally {
+                adminStartBtn.disabled = false;
             }
         });
     }
-
-    // --- NAVEGAÇÃO DO PAINEL DO CAPITÃO (FORÇADA) ---
-    const btnVoltarAdmin = document.getElementById('adminBackBtn');
-    const ecraAdmin = document.getElementById('view-admin');
-    const ecraHome = document.getElementById('view-home');
-
-    if (btnVoltarAdmin) {
-        btnVoltarAdmin.addEventListener('click', function () {
-            // 1. Esconde o Painel do Capitão
-            ecraAdmin.classList.add('hidden');
-
-            // 2. Revela o Ecrã Inicial (Grupo)
-            ecraHome.classList.remove('hidden');
-        });
-    }
-
 });

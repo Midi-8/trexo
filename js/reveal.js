@@ -1,0 +1,208 @@
+// Reveal View & 1080x1920 Instagram Story Canvas Generator
+
+import { showToast } from './ui.js';
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+}
+
+function loadImageWithCors(url) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+    });
+}
+
+async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) {
+    const width = 1080;
+    const height = 1920;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    // Background fallback gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+    bgGrad.addColorStop(0, '#111111');
+    bgGrad.addColorStop(1, '#000000');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Draw photo cover-cropped if available
+    if (photoUrl) {
+        try {
+            const img = await loadImageWithCors(photoUrl);
+            const scale = Math.max(width / img.width, height / img.height);
+            const drawW = img.width * scale;
+            const drawH = img.height * scale;
+            const dx = (width - drawW) / 2;
+            const dy = (height - drawH) / 2;
+            ctx.drawImage(img, dx, dy, drawW, drawH);
+        } catch (err) {
+            console.warn('Não foi possível desenhar imagem remota no canvas (CORS):', err);
+        }
+    }
+
+    // Bottom dark gradient vignette for legibility
+    const vignette = ctx.createLinearGradient(0, height * 0.45, 0, height);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(1, 'rgba(0, 0, 0, 0.88)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
+
+    // Top wordmark "tréximo"
+    ctx.font = '900 64px Inter, sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#FFFFFF';
+    const xLogo = 72;
+    const yLogo = 110;
+    ctx.fillText('tr', xLogo, yLogo);
+    const wTr = ctx.measureText('tr').width;
+    ctx.fillStyle = '#CAFF33';
+    ctx.fillText('é', xLogo + wTr, yLogo);
+    const wE = ctx.measureText('é').width;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('ximo', xLogo + wTr + wE, yLogo);
+
+    // Glass-style Stamp Card
+    const cardX = 72;
+    const cardY = height - 430;
+    const cardW = width - 144;
+    const cardH = 300;
+
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
+    ctx.fillStyle = 'rgba(20, 20, 20, 0.72)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(202, 255, 51, 0.45)';
+    ctx.stroke();
+
+    // Tag
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 30px Inter, sans-serif';
+    ctx.fillText(tagText, cardX + 48, cardY + 46);
+
+    // Distance / Headline
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 104px Inter, sans-serif';
+    ctx.fillText(distanceText, cardX + 48, cardY + 98);
+
+    // Pace
+    ctx.fillStyle = '#CAFF33';
+    ctx.font = '800 38px Inter, sans-serif';
+    ctx.fillText(paceText, cardX + 48, cardY + 224);
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.95));
+}
+
+export function createRevealController({ onBack }) {
+    const revPhotoPlaceholder = document.querySelector('.rev-photo-placeholder');
+    const revTagEl = document.querySelector('.rev-stamp-row.tag');
+    const revDistanceEl = document.querySelector('.rev-stamp-row.distance');
+    const revPaceEl = document.querySelector('.rev-stamp-row.pace');
+    const revReactionBtns = document.querySelectorAll('.rev-reaction-btn');
+    const revShareBtn = document.getElementById('revShareBtn');
+    const revBackBtn = document.getElementById('revBackBtn');
+
+    let currentRevealData = {
+        photoUrl: '',
+        tagText: 'TRÉXIMO • LISBOA',
+        distanceText: '12.4 KM',
+        paceText: 'PACE MÉDIO: 5:15/KM'
+    };
+
+    function setData({ photoUrl, tagText, distanceText, paceText }) {
+        currentRevealData = {
+            photoUrl: photoUrl || '',
+            tagText: tagText || 'TRÉXIMO • LISBOA',
+            distanceText: distanceText || 'TREINO CONCLUÍDO',
+            paceText: paceText || 'PACE MÉDIO: 5:15/KM'
+        };
+
+        if (revPhotoPlaceholder) {
+            revPhotoPlaceholder.style.backgroundImage = photoUrl
+                ? `url("${photoUrl}")`
+                : 'linear-gradient(45deg, #111111, #333333)';
+        }
+        if (revTagEl) revTagEl.textContent = currentRevealData.tagText;
+        if (revDistanceEl) revDistanceEl.textContent = currentRevealData.distanceText;
+        if (revPaceEl) revPaceEl.textContent = currentRevealData.paceText;
+    }
+
+    if (revBackBtn) {
+        revBackBtn.addEventListener('click', onBack);
+    }
+
+    revReactionBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            btn.classList.add('acted');
+            setTimeout(() => btn.classList.remove('acted'), 300);
+
+            const plusOne = btn.querySelector('.rev-plus-one');
+            if (!plusOne) return;
+            plusOne.classList.remove('hidden', 'animate');
+            void plusOne.offsetWidth;
+            plusOne.classList.add('animate');
+
+            setTimeout(() => {
+                plusOne.classList.remove('animate');
+                plusOne.classList.add('hidden');
+            }, 800);
+        });
+    });
+
+    if (revShareBtn) {
+        revShareBtn.addEventListener('click', async () => {
+            const originalLabel = revShareBtn.textContent;
+            revShareBtn.disabled = true;
+            revShareBtn.textContent = 'A GERAR STORY...';
+
+            try {
+                const blob = await generateStoryBlob(currentRevealData);
+                if (!blob) throw new Error('Falha ao gerar imagem.');
+
+                const file = new File([blob], 'treximo-story.png', { type: 'image/png' });
+
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: 'tréximo',
+                        text: currentRevealData.tagText
+                    });
+                    showToast('STORY PARTILHADA COM SUCESSO.', 3000, 'volt');
+                    return;
+                }
+
+                // Fallback: trigger instant PNG download for Instagram upload
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = 'treximo-story.png';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+
+                showToast('STORY GUARDADA! ABRE NO INSTAGRAM.', 3500, 'volt');
+            } catch (err) {
+                if (err?.name === 'AbortError') return;
+                console.error('Erro ao gerar story:', err);
+                showToast('Não foi possível gerar a Story.', 3000, 'error');
+            } finally {
+                revShareBtn.disabled = false;
+                revShareBtn.textContent = originalLabel;
+            }
+        });
+    }
+
+    return { setData };
+}
