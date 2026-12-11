@@ -9,6 +9,8 @@ treximo/
 ├── index.html                  # Shell da SPA com todas as views
 ├── package.json                # Scripts e dependências Node.js (Vite, Supabase, QRCode)
 ├── vite.config.js              # Configuração do Vite (dev/preview na porta 8080, build em dist/)
+├── capacitor.config.json       # Configuração Capacitor (appId pt.midi8.treximo, Android/iOS)
+├── android/                    # Projeto nativo Android gerado pelo Capacitor
 ├── .env.example                # Variáveis de ambiente opcionais do Supabase
 ├── public/
 │   ├── manifest.json           # Manifesto PWA instalável
@@ -42,11 +44,12 @@ treximo/
 │   ├── live-run.js             # Presence/Broadcast Realtime ("Em corrida agora" + apoio ao vivo)
 │   ├── leaderboard.js          # Classificação do grupo e conquistas
 │   ├── profile.js              # Perfil, avatares + foto, dados físicos opcionais, recordes e ténis
-│   └── services/               # Camada desacoplada do DOM (pronta para Capacitor iOS/Android)
-│       ├── geoService.js       # Wrapper GPS + cálculo Haversine
-│       ├── cameraService.js    # Wrapper Câmara, flash/tocha e compressão de imagem
+│   └── services/               # Camada desacoplada do DOM (ligada aos plugins Capacitor)
+│       ├── nativeService.js    # Ponte Capacitor (StatusBar, Deep Links OAuth e botão Back)
+│       ├── geoService.js       # @capacitor/geolocation + fallback Web GPS e Haversine
+│       ├── cameraService.js    # @capacitor/camera + fallback Web stream/galeria e compressão
 │       ├── timerService.js     # Motor de desafios BeReal, agendamento 30%–75% e countdown 01:00
-│       ├── notificationService.js # Wrapper vibração/háptica, som e notificações locais
+│       ├── notificationService.js # @capacitor/haptics + @capacitor/local-notifications + fallback Web
 │       └── offlineQueueService.js # Fila persistente em IndexedDB + reenvio automático online
 └── supabase/
     ├── setup_from_scratch.sql                  # Setup 1-clique completo para projeto Supabase novo
@@ -85,3 +88,21 @@ npm run preview
 ```
 
 Os ficheiros otimizados para deploy (GitHub Pages, Vercel, Netlify, etc.) são gerados na pasta `dist/`.
+
+## App Nativa (Capacitor — Android & iOS)
+
+O projeto inclui `@capacitor/core`, `@capacitor/android`, `@capacitor/ios` e 6 plugins nativos (`app`, `camera`, `geolocation`, `haptics`, `local-notifications`, `status-bar`), todos com fallback automático no browser.
+
+```bash
+# Compilar web + sincronizar plataformas nativas
+npm run cap:sync
+
+# Compilar, sincronizar e abrir no Android Studio
+npm run cap:android
+
+# Num Mac com Xcode: adicionar e abrir iOS
+npm run cap:add:ios
+npm run cap:ios
+```
+
+> **Login Google em app nativa:** adiciona `pt.midi8.treximo://auth-callback` em **Supabase → Authentication → URL Configuration → Redirect URLs**.

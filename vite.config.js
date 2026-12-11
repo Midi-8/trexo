@@ -18,6 +18,9 @@ export default defineConfig({
                     if (id.includes('node_modules/@supabase')) {
                         return 'vendor-supabase';
                     }
+                    if (id.includes('node_modules/@capacitor')) {
+                        return 'vendor-capacitor';
+                    }
                 }
             }
         }

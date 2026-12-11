@@ -360,8 +360,32 @@ export function createCameraController({
     }
 
     if (camGalleryBtn && camGalleryInput) {
-        camGalleryBtn.addEventListener('click', () => {
+        camGalleryBtn.addEventListener('click', async () => {
             if (isCapturing) return;
+
+            if (cameraService.isNativeCameraAvailable()) {
+                isCapturing = true;
+                if (camShutterBtn) camShutterBtn.disabled = true;
+                if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
+                try {
+                    const { blob, dataUrl } = await cameraService.captureNativePhoto({
+                        source: 'gallery',
+                        facingMode: currentFacingMode
+                    });
+                    await enqueueAndProcessCapture({ blob, dataUrl });
+                } catch (err) {
+                    if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
+                    const msg = String(err?.message || '');
+                    if (!msg.toLowerCase().includes('cancel')) {
+                        showToast(`Erro ao carregar foto: ${msg || 'tenta novamente.'}`, 3500, 'error');
+                    }
+                } finally {
+                    isCapturing = false;
+                    if (camShutterBtn) camShutterBtn.disabled = false;
+                }
+                return;
+            }
+
             camGalleryInput.value = '';
             camGalleryInput.click();
         });
@@ -415,15 +439,23 @@ export function createCameraController({
                 if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
 
                 try {
-                    const { blob, dataUrl } = await cameraService.captureVideoFrame(
-                        camVideoFeed,
-                        camCanvas
-                    );
+                    const hasLiveFrame =
+                        camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
+                    const { blob, dataUrl } =
+                        !hasLiveFrame && cameraService.isNativeCameraAvailable()
+                            ? await cameraService.captureNativePhoto({
+                                  source: 'camera',
+                                  facingMode: currentFacingMode
+                              })
+                            : await cameraService.captureVideoFrame(camVideoFeed, camCanvas);
                     await enqueueAndProcessCapture({ blob, dataUrl });
                 } catch (err) {
                     console.error('Erro na captura da câmara:', err);
                     if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
-                    showToast(`Erro ao processar foto: ${err.message}`, 4000, 'error');
+                    const msg = String(err?.message || '');
+                    if (!msg.toLowerCase().includes('cancel')) {
+                        showToast(`Erro ao processar foto: ${msg}`, 4000, 'error');
+                    }
                 } finally {
                     isCapturing = false;
                     camShutterBtn.disabled = false;

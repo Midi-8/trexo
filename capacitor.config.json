@@ -1,0 +1,18 @@
+{
+  "appId": "pt.midi8.treximo",
+  "appName": "tréximo",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#0069F8"
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "backgroundColor": "#FAFAF9",
+      "style": "DARK"
+    }
+  }
+}

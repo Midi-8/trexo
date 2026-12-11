@@ -1,6 +1,9 @@
 // Supabase client & shared data helpers
 
 import { createClient } from '@supabase/supabase-js';
+import { isNativeApp } from './services/nativeService.js';
+
+export const NATIVE_OAUTH_REDIRECT = 'pt.midi8.treximo://auth-callback';
 
 export const SUPABASE_URL =
     import.meta.env.VITE_SUPABASE_URL || 'https://uslkwgjhiokbveaegsbn.supabase.co';
@@ -18,6 +21,9 @@ export function createSupabaseClient() {
 }
 
 export function getOAuthRedirectUrl() {
+    if (isNativeApp()) {
+        return NATIVE_OAUTH_REDIRECT;
+    }
     if (window.location.hostname === 'midi-8.github.io') {
         return GITHUB_PAGES_REDIRECT;
     }

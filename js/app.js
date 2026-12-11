@@ -38,6 +38,7 @@ import {
     initTheme,
     renderAvatarInto
 } from './profile.js';
+import { initNativeAppLifecycle } from './services/nativeService.js';
 
 initTheme();
 registerServiceWorker();
@@ -2050,6 +2051,54 @@ function initApp() {
             }
         });
     }
+
+    initNativeAppLifecycle({
+        onDeepLink: async (rawUrl) => {
+            try {
+                const parsed = new URL(rawUrl);
+                const code = parsed.searchParams.get('code');
+                if (code && supabase?.auth?.exchangeCodeForSession) {
+                    await supabase.auth.exchangeCodeForSession(code);
+                    return;
+                }
+                if (parsed.hash && parsed.hash.includes('access_token') && supabase?.auth?.setSession) {
+                    const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+                    const accessToken = hashParams.get('access_token');
+                    const refreshToken = hashParams.get('refresh_token');
+                    if (accessToken && refreshToken) {
+                        await supabase.auth.setSession({
+                            access_token: accessToken,
+                            refresh_token: refreshToken
+                        });
+                    }
+                }
+                const groupParam = sanitizeGroupCode(parsed.searchParams.get('group') || '');
+                if (groupParam) {
+                    localStorage.setItem('treximo_pending_invite_group', groupParam);
+                }
+            } catch (err) {
+                console.warn('Deep link ignorado:', err);
+            }
+        },
+        onBackButton: () => {
+            const isVisible = (el) => Boolean(el && !el.classList.contains('hidden'));
+            if (isVisible(viewCamera)) {
+                showView(runTrackerController.isActive() ? viewRun : viewHome);
+            } else if (
+                isVisible(viewAdmin) ||
+                isVisible(viewProfile) ||
+                isVisible(viewLeaderboard) ||
+                isVisible(viewReward) ||
+                isVisible(viewReveal)
+            ) {
+                showView(viewHome);
+            } else if (isVisible(viewRun) && !runTrackerController.isActive()) {
+                showView(viewHome);
+            } else if (isVisible(viewFeed) || isVisible(viewGroupHub)) {
+                openMainTab('home');
+            }
+        }
+    });
 }
 
 if (document.readyState === 'loading') {

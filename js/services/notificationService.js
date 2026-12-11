@@ -1,11 +1,37 @@
 // Capacitor-ready Notifications, Haptics & Audio Alert Service
-// Swap internals to @capacitor/local-notifications & @capacitor/haptics in native builds.
+// Uses @capacitor/haptics & @capacitor/local-notifications natively on Android/iOS,
+// with automatic fallback to Web Vibration, Web Audio & Notification API on browsers.
+
+import { Capacitor } from '@capacitor/core';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { LocalNotifications } from '@capacitor/local-notifications';
+
+const ANDROID_ALERT_CHANNEL_ID = 'treximo-bereal-alerts';
+let channelInitialized = false;
+
+async function ensureAndroidChannel() {
+    if (channelInitialized || Capacitor.getPlatform() !== 'android') return;
+    channelInitialized = true;
+    try {
+        await LocalNotifications.createChannel({
+            id: ANDROID_ALERT_CHANNEL_ID,
+            name: 'Alertas Tréximo',
+            description: 'Desafios espontâneos e alertas durante a corrida',
+            importance: 5,
+            visibility: 1,
+            vibration: true
+        });
+    } catch {
+        // Ignore channel setup failures
+    }
+}
 
 export const notificationService = {
     vibrate(pattern = [180, 90, 180, 90, 320]) {
-        const nativeHaptics = window?.Capacitor?.Plugins?.Haptics;
-        if (nativeHaptics?.vibrate) {
-            nativeHaptics.vibrate({ duration: 300 }).catch?.(() => {});
+        if (Capacitor.isNativePlatform()) {
+            Haptics.notification({ type: NotificationType.Warning })
+                .catch(() => Haptics.vibrate({ duration: 300 }))
+                .catch(() => {});
             return;
         }
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -13,6 +39,26 @@ export const notificationService = {
                 navigator.vibrate(pattern);
             } catch {
                 // Ignore restricted contexts
+            }
+        }
+    },
+
+    impact(style = 'medium') {
+        if (Capacitor.isNativePlatform()) {
+            const mapped =
+                style === 'heavy'
+                    ? ImpactStyle.Heavy
+                    : style === 'light'
+                      ? ImpactStyle.Light
+                      : ImpactStyle.Medium;
+            Haptics.impact({ style: mapped }).catch(() => {});
+            return;
+        }
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+                navigator.vibrate(style === 'heavy' ? 40 : 18);
+            } catch {
+                // Ignore
             }
         }
     },
@@ -48,10 +94,13 @@ export const notificationService = {
     },
 
     async requestPermission() {
-        const nativeLocal = window?.Capacitor?.Plugins?.LocalNotifications;
-        if (nativeLocal?.requestPermissions) {
+        if (Capacitor.isNativePlatform()) {
             try {
-                await nativeLocal.requestPermissions();
+                await ensureAndroidChannel();
+                const current = await LocalNotifications.checkPermissions();
+                if (current.display !== 'granted') {
+                    await LocalNotifications.requestPermissions();
+                }
             } catch {
                 // Ignore
             }
@@ -70,20 +119,22 @@ export const notificationService = {
         this.vibrate([200, 90, 200, 90, 340]);
         this.playAlertChime([880, 1174.66, 1318.5]);
 
-        const nativeLocal = window?.Capacitor?.Plugins?.LocalNotifications;
-        if (nativeLocal?.schedule) {
-            nativeLocal
-                .schedule({
-                    notifications: [
-                        {
-                            id: Math.floor(Date.now() % 1000000),
-                            title,
-                            body,
-                            schedule: { at: new Date(Date.now() + 100) }
-                        }
-                    ]
-                })
-                .catch?.(() => {});
+        if (Capacitor.isNativePlatform()) {
+            ensureAndroidChannel()
+                .then(() =>
+                    LocalNotifications.schedule({
+                        notifications: [
+                            {
+                                id: Math.floor((Date.now() % 2000000000) + 1),
+                                title,
+                                body,
+                                channelId: ANDROID_ALERT_CHANNEL_ID,
+                                schedule: { at: new Date(Date.now() + 150) }
+                            }
+                        ]
+                    })
+                )
+                .catch(() => {});
             return;
         }
 

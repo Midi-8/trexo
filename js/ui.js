@@ -1,6 +1,7 @@
 // UI helpers: toast notifications, offline sync badge, haptic/audio alerts & PWA SW
 
 import { notificationService } from './services/notificationService.js';
+import { isNativeApp } from './services/nativeService.js';
 
 let toastTimer = null;
 
@@ -43,6 +44,7 @@ export function triggerRouletteAlert() {
 }
 
 export function registerServiceWorker() {
+    if (isNativeApp()) return;
     if (!('serviceWorker' in navigator)) return;
 
     const isLocalhost =

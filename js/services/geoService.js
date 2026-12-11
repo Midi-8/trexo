@@ -1,5 +1,8 @@
 // Capacitor-ready Geolocation Service
-// Swap internal calls to @capacitor/geolocation when packaging natively without touching UI code.
+// Uses @capacitor/geolocation natively on Android/iOS and falls back to navigator.geolocation on Web/PWA.
+
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 
 export function haversineKm(lat1, lon1, lat2, lon2) {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -16,9 +19,23 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
 export const geoService = {
     isSupported() {
         return Boolean(
-            window?.Capacitor?.Plugins?.Geolocation ||
+            Capacitor.isNativePlatform() ||
                 (typeof navigator !== 'undefined' && navigator.geolocation)
         );
+    },
+
+    async ensurePermissions() {
+        if (!Capacitor.isNativePlatform()) return true;
+        try {
+            const current = await Geolocation.checkPermissions();
+            if (current.location === 'granted' || current.coarseLocation === 'granted') {
+                return true;
+            }
+            const requested = await Geolocation.requestPermissions();
+            return requested.location === 'granted' || requested.coarseLocation === 'granted';
+        } catch {
+            return false;
+        }
     },
 
     /**
@@ -32,30 +49,47 @@ export const geoService = {
             ...options
         };
 
-        const nativeGeo = window?.Capacitor?.Plugins?.Geolocation;
-        if (nativeGeo?.watchPosition) {
-            let nativeId = null;
-            const promise = nativeGeo.watchPosition(opts, (pos, err) => {
-                if (err) {
-                    onError?.(err);
+        if (Capacitor.isNativePlatform()) {
+            const handle = { type: 'capacitor', id: null, cancelled: false };
+
+            (async () => {
+                const allowed = await this.ensurePermissions();
+                if (handle.cancelled) return;
+                if (!allowed) {
+                    onError?.(new Error('Permissão de localização recusada.'));
                     return;
                 }
-                if (pos?.coords) {
-                    onPosition({
-                        latitude: pos.coords.latitude,
-                        longitude: pos.coords.longitude,
-                        accuracy: pos.coords.accuracy ?? 10,
-                        timestamp: pos.timestamp || Date.now()
+
+                try {
+                    const watchId = await Geolocation.watchPosition(opts, (pos, err) => {
+                        if (handle.cancelled) return;
+                        if (err) {
+                            onError?.(err);
+                            return;
+                        }
+                        if (pos?.coords) {
+                            onPosition({
+                                latitude: pos.coords.latitude,
+                                longitude: pos.coords.longitude,
+                                accuracy: pos.coords.accuracy ?? 10,
+                                timestamp: pos.timestamp || Date.now()
+                            });
+                        }
                     });
+                    if (handle.cancelled) {
+                        await Geolocation.clearWatch({ id: watchId }).catch(() => {});
+                    } else {
+                        handle.id = watchId;
+                    }
+                } catch (err) {
+                    if (!handle.cancelled) onError?.(err);
                 }
-            });
-            Promise.resolve(promise).then((id) => {
-                nativeId = id;
-            });
-            return { type: 'capacitor', getId: () => nativeId };
+            })();
+
+            return handle;
         }
 
-        if (!navigator.geolocation) {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
             onError?.(new Error('Geolocation API unavailable'));
             return null;
         }
@@ -78,9 +112,9 @@ export const geoService = {
     clearWatch(handle) {
         if (!handle) return;
         if (handle.type === 'capacitor') {
-            const id = handle.getId?.();
-            if (id != null) {
-                window?.Capacitor?.Plugins?.Geolocation?.clearWatch({ id }).catch?.(() => {});
+            handle.cancelled = true;
+            if (handle.id != null) {
+                Geolocation.clearWatch({ id: handle.id }).catch(() => {});
             }
             return;
         }
