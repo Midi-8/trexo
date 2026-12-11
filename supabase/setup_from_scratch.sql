@@ -16,6 +16,8 @@ create table if not exists public.profiles (
     athlete_level text not null default 'Iniciante',
     current_group_code text not null default 'TRX01',
     role text not null default 'member' check (role in ('member', 'captain')),
+    avatar_config jsonb not null default '{"icon":"runner","color":"#CAFF33"}'::jsonb,
+    personal_records jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now()
 );
 
@@ -97,6 +99,7 @@ create table if not exists public.runs (
     distance_km numeric(6, 2) not null check (distance_km >= 0),
     duration_sec integer not null check (duration_sec >= 0),
     avg_pace_sec integer not null default 0 check (avg_pace_sec >= 0),
+    route_points jsonb not null default '[]'::jsonb,
     created_at timestamptz not null default now()
 );
 

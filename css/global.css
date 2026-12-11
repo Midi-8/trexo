@@ -8,6 +8,7 @@
     --bg-card: #141416;
     --bg-card-hover: #1C1C1F;
     --accent-volt: #CAFF33;
+    --accent-volt-text: #CAFF33;
     --accent-volt-dim: rgba(202, 255, 51, 0.12);
     --text-main: #F5F5F7;
     --text-secondary: #8E8E93;
@@ -16,6 +17,54 @@
     --border-strong: rgba(255, 255, 255, 0.16);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* NRC Light Theme (High readability in daylight) */
+[data-theme="light"] {
+    --bg-primary: #FFFFFF;
+    --bg-card: #F4F4F6;
+    --bg-card-hover: #E8E8ED;
+    --accent-volt: #CAFF33;
+    --accent-volt-text: #111111;
+    --accent-volt-dim: rgba(202, 255, 51, 0.35);
+    --text-main: #0A0A0A;
+    --text-secondary: #585860;
+    --text-muted: #7C7C85;
+    --border-subtle: rgba(10, 10, 10, 0.09);
+    --border-strong: rgba(10, 10, 10, 0.2);
+}
+
+[data-theme="light"] .group-badge,
+[data-theme="light"] .home-card-goal,
+[data-theme="light"] .section-link-btn,
+[data-theme="light"] .admin-card-number,
+[data-theme="light"] .admin-secondary-btn,
+[data-theme="light"] .home-streak-item.active .home-avatar,
+[data-theme="light"] .home-streak-item.active .home-streak-info,
+[data-theme="light"] .schedule-pill.is-active .schedule-pill-day,
+[data-theme="light"] .pace-range,
+[data-theme="light"] .rank-row.is-first .rank-pos,
+[data-theme="light"] .rank-score,
+[data-theme="light"] .home-massive-cta.checked-in {
+    color: #0A0A0A;
+}
+
+[data-theme="light"] .home-bottom-sheet,
+[data-theme="light"] .feed-comments-sheet {
+    background-color: #FFFFFF;
+}
+
+[data-theme="light"] .home-pace-btn,
+[data-theme="light"] .admin-input,
+[data-theme="light"] .comment-input,
+[data-theme="light"] .admin-sched-row {
+    background-color: #F4F4F6;
+}
+
+[data-theme="light"] .nav-icon-btn,
+[data-theme="light"] .admin-back-btn,
+[data-theme="light"] .invite-pill-btn {
+    background-color: rgba(10, 10, 10, 0.05);
 }
 
 * {

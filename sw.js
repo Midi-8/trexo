@@ -1,9 +1,11 @@
-const CACHE_NAME = 'treximo-shell-v8';
+const CACHE_NAME = 'treximo-shell-v9';
 const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
     './assets/icon.svg',
+    './assets/icon-192.png',
+    './assets/icon-512.png',
     './css/global.css',
     './css/onboarding.css',
     './css/grupo.css',
@@ -13,6 +15,7 @@ const APP_SHELL = [
     './css/admin.css',
     './css/run.css',
     './css/leaderboard.css',
+    './css/profile.css',
     './js/supabase.js',
     './js/ui.js',
     './js/groups.js',
@@ -22,6 +25,7 @@ const APP_SHELL = [
     './js/reveal.js',
     './js/run.js',
     './js/leaderboard.js',
+    './js/profile.js',
     './js/app.js'
 ];
 

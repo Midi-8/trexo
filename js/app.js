@@ -26,7 +26,15 @@ import { createCameraController } from './camera.js';
 import { createRevealController } from './reveal.js';
 import { createRunTrackerController } from './run.js';
 import { createLeaderboardController } from './leaderboard.js';
+import {
+    createProfileHubController,
+    exportTrainingToIcs,
+    getSavedAvatarConfig,
+    initTheme,
+    renderAvatarInto
+} from './profile.js';
 
+initTheme();
 registerServiceWorker();
 
 const DEMO_PROFILE_KEY = 'treximo_demo_profile';
@@ -73,6 +81,7 @@ function initApp() {
     const viewAdmin = document.getElementById('view-admin');
     const viewRun = document.getElementById('view-run');
     const viewLeaderboard = document.getElementById('view-leaderboard');
+    const viewProfile = document.getElementById('view-profile');
 
     const allViews = [
         viewLoading,
@@ -85,7 +94,8 @@ function initApp() {
         viewFeed,
         viewAdmin,
         viewRun,
-        viewLeaderboard
+        viewLeaderboard,
+        viewProfile
     ].filter(Boolean);
 
     const devTriggerBtn = document.getElementById('devTriggerAlarm');
@@ -97,6 +107,8 @@ function initApp() {
     const homeCameraBtn = document.getElementById('homeCameraBtn');
     const homeRunBtn = document.getElementById('homeRunBtn');
     const openLeaderboardBtn = document.getElementById('openLeaderboardBtn');
+    const homeProfileBtn = document.getElementById('homeProfileBtn');
+    const exportIcsBtn = document.getElementById('exportIcsBtn');
     const inviteNoticeBanner = document.getElementById('inviteNoticeBanner');
     const homeInButton = document.getElementById('homeInButton');
     const homePaceModal = document.getElementById('homePaceModal');
@@ -186,17 +198,44 @@ function initApp() {
         getCurrentUser: () => currentUser,
         getActiveGroupCode,
         onClose: () => showView(viewHome),
-        onFinishRun: async ({ distanceKm, paceLabel }) => {
+        onFinishRun: async ({ distanceKm, paceLabel, routePoints }) => {
             await homeDataController.addMonthlyKm(distanceKm);
             revealController.setData({
                 photoUrl: latestGroupPhotoUrl,
                 tagText: `TRÉXIMO • ${getActiveGroupCode()}`,
                 distanceText: `${distanceKm.toFixed(2)} KM`,
-                paceText: `PACE MÉDIO: ${paceLabel}`
+                paceText: `PACE MÉDIO: ${paceLabel}`,
+                routePoints: routePoints || []
             });
             showView(viewReveal);
         }
     });
+
+    const profileHubController = createProfileHubController({
+        supabase,
+        isDemoMode,
+        getCurrentUser: () => currentUser,
+        getCurrentProfile: () => currentProfile,
+        getActiveGroupCode,
+        getActiveUserName,
+        onBack: () => showView(viewHome),
+        onEditDetails: () => openProfileView({ editMode: true }),
+        onOpenRunStory: ({ distanceKm, paceLabel, routePoints }) => {
+            revealController.setData({
+                photoUrl: latestGroupPhotoUrl,
+                tagText: `TRÉXIMO • ${getActiveGroupCode()}`,
+                distanceText: `${Number(distanceKm || 0).toFixed(2)} KM`,
+                paceText: `PACE MÉDIO: ${paceLabel || '05:15/KM'}`,
+                routePoints: routePoints || []
+            });
+            showView(viewReveal);
+        },
+        onAvatarChanged: (cfg) => {
+            renderAvatarInto(homeProfileBtn, cfg);
+        }
+    });
+
+    renderAvatarInto(homeProfileBtn, getSavedAvatarConfig(null));
 
     const leaderboardController = createLeaderboardController({
         supabase,
@@ -264,6 +303,7 @@ function initApp() {
 
     function updateGroupUI(profile) {
         const groupCode = profile?.current_group_code;
+        renderAvatarInto(homeProfileBtn, getSavedAvatarConfig(profile));
 
         if (homeGroupBadge) {
             if (groupCode) {
@@ -854,6 +894,25 @@ function initApp() {
         openLeaderboardBtn.addEventListener('click', () => {
             leaderboardController.load();
             showView(viewLeaderboard);
+        });
+    }
+
+    if (homeProfileBtn && viewProfile) {
+        homeProfileBtn.addEventListener('click', () => {
+            profileHubController.load();
+            showView(viewProfile);
+        });
+    }
+
+    if (exportIcsBtn) {
+        exportIcsBtn.addEventListener('click', () => {
+            const training = homeDataController.getCurrentTraining();
+            exportTrainingToIcs({
+                title: training?.title,
+                schedule_time: training?.schedule_time,
+                location: training?.location,
+                groupCode: getActiveGroupCode()
+            });
         });
     }
 

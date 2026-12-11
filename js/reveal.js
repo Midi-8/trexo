@@ -1,6 +1,7 @@
-// Reveal View & 1080x1920 Instagram Story Canvas Generator
+// Reveal View & 1080x1920 Instagram Story Canvas Generator (with Strava-style GPS Route)
 
 import { showToast } from './ui.js';
+import { drawRouteOnCanvas, renderRouteSvg } from './run.js';
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -22,7 +23,7 @@ function loadImageWithCors(url) {
     });
 }
 
-async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) {
+async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, routePoints }) {
     if (document.fonts && document.fonts.ready) {
         try {
             await document.fonts.ready;
@@ -61,9 +62,9 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
     }
 
     // Bottom dark gradient vignette for legibility
-    const vignette = ctx.createLinearGradient(0, height * 0.45, 0, height);
-    vignette.addColorStop(0, 'rgba(10, 10, 10, 0)');
-    vignette.addColorStop(1, 'rgba(10, 10, 10, 0.9)');
+    const vignette = ctx.createLinearGradient(0, height * 0.35, 0, height);
+    vignette.addColorStop(0, 'rgba(10, 10, 10, 0.08)');
+    vignette.addColorStop(1, 'rgba(10, 10, 10, 0.92)');
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
 
@@ -81,6 +82,16 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
     ctx.fillStyle = '#F5F5F7';
     ctx.fillText('XIMO', xLogo + wTr + wE, yLogo);
 
+    // Strava-style glowing Volt GPS route trace in the center stage if present
+    if (Array.isArray(routePoints) && routePoints.length >= 2) {
+        drawRouteOnCanvas(ctx, routePoints, {
+            x: 110,
+            y: 420,
+            width: width - 220,
+            height: 820
+        });
+    }
+
     // Glass-style Stamp Card
     const cardX = 72;
     const cardY = height - 430;
@@ -88,7 +99,7 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
     const cardH = 300;
 
     drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
-    ctx.fillStyle = 'rgba(20, 20, 22, 0.78)';
+    ctx.fillStyle = 'rgba(20, 20, 22, 0.8)';
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = 'rgba(202, 255, 51, 0.42)';
@@ -114,6 +125,7 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
 
 export function createRevealController({ onBack }) {
     const revPhotoPlaceholder = document.querySelector('.rev-photo-placeholder');
+    const revRouteSvg = document.getElementById('revRouteSvg');
     const revTagEl = document.querySelector('.rev-stamp-row.tag');
     const revDistanceEl = document.querySelector('.rev-stamp-row.distance');
     const revPaceEl = document.querySelector('.rev-stamp-row.pace');
@@ -125,21 +137,33 @@ export function createRevealController({ onBack }) {
         photoUrl: '',
         tagText: 'TRÉXIMO • LISBOA',
         distanceText: '12.4 KM',
-        paceText: 'PACE MÉDIO: 5:15/KM'
+        paceText: 'PACE MÉDIO: 5:15/KM',
+        routePoints: []
     };
 
-    function setData({ photoUrl, tagText, distanceText, paceText }) {
+    function setData({ photoUrl, tagText, distanceText, paceText, routePoints = [] }) {
         currentRevealData = {
             photoUrl: photoUrl || '',
             tagText: tagText || 'TRÉXIMO • LISBOA',
             distanceText: distanceText || 'TREINO CONCLUÍDO',
-            paceText: paceText || 'PACE MÉDIO: 5:15/KM'
+            paceText: paceText || 'PACE MÉDIO: 5:15/KM',
+            routePoints: Array.isArray(routePoints) ? routePoints : []
         };
 
         if (revPhotoPlaceholder) {
             revPhotoPlaceholder.style.backgroundImage = photoUrl
                 ? `url("${photoUrl}")`
-                : 'linear-gradient(45deg, #111111, #333333)';
+                : 'radial-gradient(circle at 50% 35%, #1d260b 0%, #0A0A0A 75%)';
+        }
+        if (revRouteSvg) {
+            const hasRoute = currentRevealData.routePoints.length >= 2;
+            revRouteSvg.classList.toggle('hidden', !hasRoute);
+            if (hasRoute) {
+                renderRouteSvg(revRouteSvg, currentRevealData.routePoints, {
+                    strokeWidth: 4,
+                    showDots: true
+                });
+            }
         }
         if (revTagEl) revTagEl.textContent = currentRevealData.tagText;
         if (revDistanceEl) revDistanceEl.textContent = currentRevealData.distanceText;
@@ -190,7 +214,6 @@ export function createRevealController({ onBack }) {
                     return;
                 }
 
-                // Fallback: trigger instant PNG download for Instagram upload
                 const blobUrl = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = blobUrl;
