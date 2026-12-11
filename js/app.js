@@ -656,26 +656,52 @@ function initApp() {
 
     async function activateGroupSession(profile, groupInfo = null) {
         currentProfile = profile;
+        const gCode = currentProfile.current_group_code;
+
         if (groupInfo) {
             currentGroupInfo = groupInfo;
-        } else {
-            await loadGroupInfo(profile);
+        } else if (!currentGroupInfo || currentGroupInfo.code !== gCode) {
+            currentGroupInfo = {
+                code: gCode,
+                name: localStorage.getItem(`trexo_group_name_${gCode}`) || '',
+                my_role: profile.role || 'member',
+                members_count: 1
+            };
         }
 
-        const gCode = currentProfile.current_group_code;
         clearPendingInviteGroup();
         localStorage.setItem('userName', currentProfile.full_name || getActiveUserName());
         localStorage.setItem('groupCode', gCode);
 
+        // Paint Home immediately without waiting for secondary RPCs
         updateGroupUI(currentProfile);
-        connectRouletteListener(gCode, currentProfile.full_name);
-        liveRunController.connect(gCode);
-        syncCheckInStatus();
         invalidateTabCache();
-        homeDataController.load();
-        cameraController.syncOfflineQueue({ silent: true });
         lastTabLoadAt.home = Date.now();
         showView(viewHome);
+
+        // Fetch Home data, check-in status and fresh group metadata in parallel
+        homeDataController.load();
+        syncCheckInStatus();
+        if (!groupInfo) {
+            loadGroupInfo(profile).then((info) => {
+                if (info?.name) {
+                    localStorage.setItem(`trexo_group_name_${gCode}`, info.name);
+                }
+                if (currentProfile?.current_group_code === gCode) {
+                    updateGroupUI(currentProfile);
+                }
+            });
+        } else if (groupInfo.name) {
+            localStorage.setItem(`trexo_group_name_${gCode}`, groupInfo.name);
+        }
+
+        // Defer Realtime WebSockets & offline queue flush slightly so initial Home paint stays 60 FPS
+        setTimeout(() => {
+            if (currentProfile?.current_group_code !== gCode) return;
+            connectRouletteListener(gCode, currentProfile.full_name);
+            liveRunController.connect(gCode);
+            cameraController.syncOfflineQueue({ silent: true });
+        }, 150);
     }
 
     function isMissingRpcError(err) {
@@ -892,6 +918,9 @@ function initApp() {
             }
         }, 3000);
 
+        let activeBootUserId = null;
+        let inFlightBootUserId = null;
+
         async function handleAuthSession(event, session) {
             try {
                 if (event === 'TOKEN_REFRESHED' && session) {
@@ -900,6 +929,8 @@ function initApp() {
                 }
 
                 if (!session) {
+                    activeBootUserId = null;
+                    inFlightBootUserId = null;
                     currentUser = null;
                     currentProfile = null;
                     currentGroupInfo = null;
@@ -922,8 +953,21 @@ function initApp() {
                     return;
                 }
 
+                const uid = session.user.id;
+                // Dedupe duplicate INITIAL_SESSION + SIGNED_IN events for the same already-active user
+                if (
+                    (activeBootUserId === uid && currentProfile?.id === uid) ||
+                    inFlightBootUserId === uid
+                ) {
+                    currentUser = session.user;
+                    return;
+                }
+                inFlightBootUserId = uid;
+
                 currentUser = session.user;
                 const profile = await ensureUserProfileExists(currentUser);
+                inFlightBootUserId = null;
+                activeBootUserId = uid;
 
                 if (!profile || !profile.current_group_code) {
                     currentProfile = profile;
@@ -935,6 +979,7 @@ function initApp() {
 
                 await activateGroupSession(profile);
             } catch (err) {
+                inFlightBootUserId = null;
                 console.error('Erro crítico no router de autenticação:', err);
                 if (currentUser) openGroupSetupView({ mode: 'join', allowCancel: false });
                 else showView(viewOnboarding);

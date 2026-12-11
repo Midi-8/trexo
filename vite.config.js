@@ -15,11 +15,8 @@ export default defineConfig({
         rollupOptions: {
             output: {
                 manualChunks(id) {
-                    if (id.includes('node_modules/@supabase')) {
+                    if (id.includes('node_modules/@supabase') || id.includes('node_modules/tslib')) {
                         return 'vendor-supabase';
-                    }
-                    if (id.includes('node_modules/@capacitor')) {
-                        return 'vendor-capacitor';
                     }
                 }
             }

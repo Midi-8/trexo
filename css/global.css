@@ -248,28 +248,27 @@ select:focus-visible {
     }
 }
 
-/* Signature MIDI8 Top Aurora Glow (matches midi8.pt .top-aurora-fade) */
+/* Signature MIDI8 Top Aurora Glow — pure soft radial gradients (zero GPU filter: blur cost) */
 .spa-view.has-aurora::before {
     content: '';
     position: absolute;
-    top: -48px;
-    left: -10%;
-    right: -10%;
-    height: 230px;
+    top: -40px;
+    left: -15%;
+    right: -15%;
+    height: 260px;
     background:
-        radial-gradient(48% 76% at 14% 20%, rgba(192, 21, 255, 0.22) 0%, rgba(192, 21, 255, 0) 75%),
-        radial-gradient(48% 78% at 50% 12%, rgba(0, 105, 248, 0.20) 0%, rgba(0, 105, 248, 0) 75%),
-        radial-gradient(48% 76% at 86% 20%, rgba(0, 232, 178, 0.22) 0%, rgba(0, 232, 178, 0) 75%);
-    filter: blur(42px);
+        radial-gradient(56% 78% at 16% 24%, rgba(192, 21, 255, 0.16) 0%, rgba(192, 21, 255, 0) 72%),
+        radial-gradient(58% 82% at 50% 16%, rgba(0, 105, 248, 0.14) 0%, rgba(0, 105, 248, 0) 74%),
+        radial-gradient(56% 78% at 84% 24%, rgba(0, 232, 178, 0.16) 0%, rgba(0, 232, 178, 0) 72%);
     pointer-events: none;
     z-index: -1;
 }
 
 [data-theme="dark"] .spa-view.has-aurora::before {
     background:
-        radial-gradient(48% 76% at 14% 20%, rgba(192, 21, 255, 0.26) 0%, rgba(192, 21, 255, 0) 75%),
-        radial-gradient(48% 78% at 50% 12%, rgba(0, 105, 248, 0.24) 0%, rgba(0, 105, 248, 0) 75%),
-        radial-gradient(48% 76% at 86% 20%, rgba(0, 232, 178, 0.24) 0%, rgba(0, 232, 178, 0) 75%);
+        radial-gradient(56% 78% at 16% 24%, rgba(192, 21, 255, 0.20) 0%, rgba(192, 21, 255, 0) 72%),
+        radial-gradient(58% 82% at 50% 16%, rgba(0, 105, 248, 0.18) 0%, rgba(0, 105, 248, 0) 74%),
+        radial-gradient(56% 78% at 84% 24%, rgba(0, 232, 178, 0.20) 0%, rgba(0, 232, 178, 0) 72%);
 }
 
 .spa-view.has-aurora {
@@ -460,15 +459,13 @@ select:focus-visible {
     padding: 9px 16px;
     border-radius: 999px;
     border: 1px solid rgba(0, 232, 178, 0.45);
-    background: rgba(11, 15, 23, 0.92);
+    background: rgba(11, 15, 23, 0.94);
     color: #FFFFFF;
     font-family: var(--font-ui);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.04em;
-    box-shadow: 0 10px 28px rgba(11, 15, 23, 0.28);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 10px 24px rgba(11, 15, 23, 0.28);
     cursor: pointer;
     white-space: nowrap;
     max-width: calc(100vw - 28px);
@@ -570,13 +567,11 @@ select:focus-visible {
     position: fixed;
     inset: 0;
     background-color: rgba(11, 15, 23, 0.62);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     z-index: 1190;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.22s var(--ease-brand), visibility 0.22s ease;
+    transition: opacity 0.18s var(--ease-brand), visibility 0.18s ease;
 }
 
 .invite-modal-overlay.is-open {

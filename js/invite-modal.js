@@ -1,8 +1,15 @@
 // Visual QR Code Invite Modal + 1080x1920 Story Invite Card Generator
 
-import QRCode from 'qrcode';
 import { buildInviteLink, sanitizeGroupCode } from './groups.js';
 import { showToast } from './ui.js';
+
+let qrCodePromise = null;
+function loadQRCode() {
+    if (!qrCodePromise) {
+        qrCodePromise = import('qrcode').then((m) => m.default || m);
+    }
+    return qrCodePromise;
+}
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -92,6 +99,7 @@ async function generateInviteStoryBlob(groupCode, inviteUrl) {
     ctx.stroke();
 
     // Render high-res QR offscreen and draw centered inside card
+    const QRCode = await loadQRCode();
     const qrCanvas = document.createElement('canvas');
     await QRCode.toCanvas(qrCanvas, inviteUrl, {
         width: 520,
@@ -184,6 +192,7 @@ export function createInviteModalController() {
 
         if (qrCanvas) {
             try {
+                const QRCode = await loadQRCode();
                 await QRCode.toCanvas(qrCanvas, currentInviteUrl, {
                     width: 210,
                     margin: 2,

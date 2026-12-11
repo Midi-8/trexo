@@ -81,6 +81,8 @@
     scroll-snap-stop: always;
     background-color: var(--bg-card);
     overflow: hidden;
+    content-visibility: auto;
+    contain-intrinsic-size: 100dvh;
 }
 
 .feed-post-img {
@@ -114,10 +116,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    background: rgba(10, 10, 10, 0.45);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(11, 15, 23, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     padding: 5px 14px 5px 6px;
     z-index: 10;
@@ -164,18 +164,16 @@
     text-transform: uppercase;
     padding: 5px 10px;
     border-radius: 999px;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
 }
 
 .feed-status-pill.is-late {
-    background: rgba(245, 158, 11, 0.24);
-    border: 1px solid rgba(245, 158, 11, 0.6);
+    background: rgba(24, 18, 8, 0.84);
+    border: 1px solid rgba(245, 158, 11, 0.65);
     color: #FDE68A;
 }
 
 .feed-status-pill.is-pending {
-    background: rgba(0, 105, 248, 0.28);
+    background: rgba(11, 15, 23, 0.86);
     border: 1px solid rgba(0, 232, 178, 0.55);
     color: var(--brand-mint);
 }
@@ -185,10 +183,8 @@
     bottom: calc(28px + var(--safe-bottom));
     left: 18px;
     max-width: calc(100% - 96px);
-    background: rgba(11, 15, 23, 0.72);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(11, 15, 23, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 16px;
     padding: 10px 15px;
     display: flex;
@@ -242,10 +238,8 @@
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: rgba(16, 16, 18, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(11, 15, 23, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     display: flex;
     align-items: center;
     justify-content: center;

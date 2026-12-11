@@ -384,6 +384,28 @@ export function createHomeDataController({
             return;
         }
 
+        // Instant SWR paint from local cache so Home shows real data in 0ms while revalidating
+        const cacheKey = `trexo_home_cache_v1_${gCode}`;
+        try {
+            const cachedRaw = localStorage.getItem(cacheKey);
+            if (cachedRaw) {
+                const cached = JSON.parse(cachedRaw);
+                if (cached?.training) renderTraining(cached.training);
+                if (Array.isArray(cached?.schedule)) {
+                    currentSchedule = cached.schedule;
+                    if (!currentSchedule.some((s) => s.id === selectedScheduleId)) {
+                        selectedScheduleId = currentSchedule[0]?.id || null;
+                    }
+                    renderScheduleStrip();
+                }
+                if (Array.isArray(cached?.checkins)) {
+                    renderStreaks(cached.checkins);
+                }
+            }
+        } catch {
+            // Ignore cache parse issues
+        }
+
         let lastCheckins = [];
         // Fetch training, weekly schedule, and group check-ins in parallel (explicit columns only)
         const fetchTraining = async () => {
@@ -446,6 +468,19 @@ export function createHomeDataController({
             renderStreaks(lastCheckins);
         } else {
             renderStreaks([]);
+        }
+
+        try {
+            localStorage.setItem(
+                cacheKey,
+                JSON.stringify({
+                    training: currentTraining,
+                    schedule: currentSchedule,
+                    checkins: lastCheckins
+                })
+            );
+        } catch {
+            // Ignore quota errors
         }
     }
 

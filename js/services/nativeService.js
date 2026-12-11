@@ -1,13 +1,14 @@
 // Native Capacitor Platform Bridge (StatusBar, Deep Links, Android Back Button)
-// Safely no-ops on Web / PWA while activating native controls on Android & iOS.
-
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
-import { StatusBar, Style } from '@capacitor/status-bar';
+// Zero-overhead on Web/PWA: Capacitor plugins are dynamically imported ONLY inside native Android/iOS shells.
 
 export function isNativeApp() {
     try {
-        return Capacitor.isNativePlatform();
+        return Boolean(
+            typeof window !== 'undefined' &&
+                window.Capacitor &&
+                typeof window.Capacitor.isNativePlatform === 'function' &&
+                window.Capacitor.isNativePlatform()
+        );
     } catch {
         return false;
     }
@@ -15,19 +16,32 @@ export function isNativeApp() {
 
 export function getNativePlatform() {
     try {
-        return Capacitor.getPlatform();
+        if (typeof window !== 'undefined' && typeof window.Capacitor?.getPlatform === 'function') {
+            return window.Capacitor.getPlatform();
+        }
     } catch {
-        return 'web';
+        // Ignore
     }
+    return 'web';
+}
+
+let statusBarModPromise = null;
+function loadStatusBar() {
+    if (!statusBarModPromise) {
+        statusBarModPromise = import('@capacitor/status-bar').catch(() => null);
+    }
+    return statusBarModPromise;
 }
 
 export async function syncNativeStatusBar(theme) {
     if (!isNativeApp()) return;
+    const mod = await loadStatusBar();
+    if (!mod?.StatusBar) return;
     const isDark = theme === 'dark';
     try {
-        await StatusBar.setStyle({ style: isDark ? Style.Light : Style.Dark });
+        await mod.StatusBar.setStyle({ style: isDark ? mod.Style.Light : mod.Style.Dark });
         if (getNativePlatform() === 'android') {
-            await StatusBar.setBackgroundColor({
+            await mod.StatusBar.setBackgroundColor({
                 color: isDark ? '#0B0F17' : '#FAFAF9'
             });
         }
@@ -54,21 +68,25 @@ export function initNativeAppLifecycle({ onDeepLink, onBackButton } = {}) {
 
     const handles = [];
 
-    if (typeof onDeepLink === 'function') {
-        CapApp.addListener('appUrlOpen', ({ url }) => {
-            if (url) onDeepLink(url);
-        })
-            .then((h) => handles.push(h))
-            .catch(() => {});
-    }
+    import('@capacitor/app')
+        .then(({ App: CapApp }) => {
+            if (typeof onDeepLink === 'function') {
+                CapApp.addListener('appUrlOpen', ({ url }) => {
+                    if (url) onDeepLink(url);
+                })
+                    .then((h) => handles.push(h))
+                    .catch(() => {});
+            }
 
-    if (typeof onBackButton === 'function') {
-        CapApp.addListener('backButton', (event) => {
-            onBackButton(event);
+            if (typeof onBackButton === 'function') {
+                CapApp.addListener('backButton', (event) => {
+                    onBackButton(event);
+                })
+                    .then((h) => handles.push(h))
+                    .catch(() => {});
+            }
         })
-            .then((h) => handles.push(h))
-            .catch(() => {});
-    }
+        .catch(() => {});
 
     return () => {
         themeObserver.disconnect();

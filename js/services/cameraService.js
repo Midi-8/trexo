@@ -1,8 +1,15 @@
 // Capacitor-ready Camera & Image Compression Service
-// Supports live WebView/Web getUserMedia viewfinder + native @capacitor/camera capture & gallery picker.
+// Lazy-loads @capacitor/camera ONLY on native Android/iOS so Web/PWA stays lightweight.
 
-import { Capacitor } from '@capacitor/core';
-import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
+import { isNativeApp } from './nativeService.js';
+
+let cameraModPromise = null;
+function loadNativeCamera() {
+    if (!cameraModPromise) {
+        cameraModPromise = import('@capacitor/camera');
+    }
+    return cameraModPromise;
+}
 
 function compressDataUrl(rawDataUrl, { maxSide = 1440, quality = 0.84 } = {}) {
     return new Promise((resolve, reject) => {
@@ -37,7 +44,7 @@ function compressDataUrl(rawDataUrl, { maxSide = 1440, quality = 0.84 } = {}) {
 
 export const cameraService = {
     isNativeCameraAvailable() {
-        return Capacitor.isNativePlatform();
+        return isNativeApp();
     },
 
     isStreamSupported() {
@@ -45,8 +52,9 @@ export const cameraService = {
     },
 
     async ensureNativePermissions() {
-        if (!Capacitor.isNativePlatform()) return true;
+        if (!isNativeApp()) return true;
         try {
+            const { Camera } = await loadNativeCamera();
             const status = await Camera.checkPermissions();
             if (status.camera === 'granted' && status.photos === 'granted') {
                 return true;
@@ -59,7 +67,7 @@ export const cameraService = {
     },
 
     async openStream({ facingMode = 'environment' } = {}) {
-        if (Capacitor.isNativePlatform()) {
+        if (isNativeApp()) {
             await this.ensureNativePermissions();
         }
         if (!this.isStreamSupported()) {
@@ -90,18 +98,18 @@ export const cameraService = {
         return Boolean(enabled);
     },
 
-    /**
-     * Captures a photo via native @capacitor/camera (Camera or Photos gallery) and compresses to JPEG Blob + DataURL.
-     */
     async captureNativePhoto({
         source = 'camera',
         facingMode = 'environment',
         maxSide = 1440,
         quality = 0.84
     } = {}) {
-        if (!Capacitor.isNativePlatform()) {
+        if (!isNativeApp()) {
             throw new Error('Câmara nativa disponível apenas na app Android/iOS.');
         }
+
+        const { Camera, CameraDirection, CameraResultType, CameraSource } =
+            await loadNativeCamera();
 
         const photo = await Camera.getPhoto({
             resultType: CameraResultType.DataUrl,

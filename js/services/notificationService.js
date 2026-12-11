@@ -1,19 +1,33 @@
 // Capacitor-ready Notifications, Haptics & Audio Alert Service
-// Uses @capacitor/haptics & @capacitor/local-notifications natively on Android/iOS,
-// with automatic fallback to Web Vibration, Web Audio & Notification API on browsers.
+// Lazy-loads @capacitor/haptics & @capacitor/local-notifications ONLY on native Android/iOS.
 
-import { Capacitor } from '@capacitor/core';
-import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { LocalNotifications } from '@capacitor/local-notifications';
+import { getNativePlatform, isNativeApp } from './nativeService.js';
 
 const ANDROID_ALERT_CHANNEL_ID = 'trexo-bereal-alerts';
 let channelInitialized = false;
+let hapticsModPromise = null;
+let localNotifModPromise = null;
+
+function loadHaptics() {
+    if (!hapticsModPromise) {
+        hapticsModPromise = import('@capacitor/haptics').catch(() => null);
+    }
+    return hapticsModPromise;
+}
+
+function loadLocalNotifications() {
+    if (!localNotifModPromise) {
+        localNotifModPromise = import('@capacitor/local-notifications').catch(() => null);
+    }
+    return localNotifModPromise;
+}
 
 async function ensureAndroidChannel() {
-    if (channelInitialized || Capacitor.getPlatform() !== 'android') return;
+    if (channelInitialized || getNativePlatform() !== 'android') return;
     channelInitialized = true;
     try {
-        await LocalNotifications.createChannel({
+        const mod = await loadLocalNotifications();
+        await mod?.LocalNotifications?.createChannel({
             id: ANDROID_ALERT_CHANNEL_ID,
             name: 'Alertas Trexo',
             description: 'Desafios espontâneos e alertas durante a corrida',
@@ -28,9 +42,14 @@ async function ensureAndroidChannel() {
 
 export const notificationService = {
     vibrate(pattern = [180, 90, 180, 90, 320]) {
-        if (Capacitor.isNativePlatform()) {
-            Haptics.notification({ type: NotificationType.Warning })
-                .catch(() => Haptics.vibrate({ duration: 300 }))
+        if (isNativeApp()) {
+            loadHaptics()
+                .then((mod) => {
+                    if (!mod?.Haptics) return;
+                    return mod.Haptics.notification({ type: mod.NotificationType.Warning }).catch(
+                        () => mod.Haptics.vibrate({ duration: 300 })
+                    );
+                })
                 .catch(() => {});
             return;
         }
@@ -44,14 +63,19 @@ export const notificationService = {
     },
 
     impact(style = 'medium') {
-        if (Capacitor.isNativePlatform()) {
-            const mapped =
-                style === 'heavy'
-                    ? ImpactStyle.Heavy
-                    : style === 'light'
-                      ? ImpactStyle.Light
-                      : ImpactStyle.Medium;
-            Haptics.impact({ style: mapped }).catch(() => {});
+        if (isNativeApp()) {
+            loadHaptics()
+                .then((mod) => {
+                    if (!mod?.Haptics) return;
+                    const mapped =
+                        style === 'heavy'
+                            ? mod.ImpactStyle.Heavy
+                            : style === 'light'
+                              ? mod.ImpactStyle.Light
+                              : mod.ImpactStyle.Medium;
+                    return mod.Haptics.impact({ style: mapped });
+                })
+                .catch(() => {});
             return;
         }
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -94,12 +118,14 @@ export const notificationService = {
     },
 
     async requestPermission() {
-        if (Capacitor.isNativePlatform()) {
+        if (isNativeApp()) {
             try {
                 await ensureAndroidChannel();
-                const current = await LocalNotifications.checkPermissions();
+                const mod = await loadLocalNotifications();
+                if (!mod?.LocalNotifications) return;
+                const current = await mod.LocalNotifications.checkPermissions();
                 if (current.display !== 'granted') {
-                    await LocalNotifications.requestPermissions();
+                    await mod.LocalNotifications.requestPermissions();
                 }
             } catch {
                 // Ignore
@@ -119,10 +145,11 @@ export const notificationService = {
         this.vibrate([200, 90, 200, 90, 340]);
         this.playAlertChime([880, 1174.66, 1318.5]);
 
-        if (Capacitor.isNativePlatform()) {
+        if (isNativeApp()) {
             ensureAndroidChannel()
-                .then(() =>
-                    LocalNotifications.schedule({
+                .then(() => loadLocalNotifications())
+                .then((mod) =>
+                    mod?.LocalNotifications?.schedule({
                         notifications: [
                             {
                                 id: Math.floor((Date.now() % 2000000000) + 1),

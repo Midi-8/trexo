@@ -1,8 +1,15 @@
 // Capacitor-ready Geolocation Service
-// Uses @capacitor/geolocation natively on Android/iOS and falls back to navigator.geolocation on Web/PWA.
+// Lazy-loads @capacitor/geolocation ONLY on native Android/iOS so Web/PWA pays 0 KB overhead.
 
-import { Capacitor } from '@capacitor/core';
-import { Geolocation } from '@capacitor/geolocation';
+import { isNativeApp } from './nativeService.js';
+
+let geoModPromise = null;
+function loadNativeGeo() {
+    if (!geoModPromise) {
+        geoModPromise = import('@capacitor/geolocation').then((m) => m.Geolocation);
+    }
+    return geoModPromise;
+}
 
 export function haversineKm(lat1, lon1, lat2, lon2) {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -19,14 +26,14 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
 export const geoService = {
     isSupported() {
         return Boolean(
-            Capacitor.isNativePlatform() ||
-                (typeof navigator !== 'undefined' && navigator.geolocation)
+            isNativeApp() || (typeof navigator !== 'undefined' && navigator.geolocation)
         );
     },
 
     async ensurePermissions() {
-        if (!Capacitor.isNativePlatform()) return true;
+        if (!isNativeApp()) return true;
         try {
+            const Geolocation = await loadNativeGeo();
             const current = await Geolocation.checkPermissions();
             if (current.location === 'granted' || current.coarseLocation === 'granted') {
                 return true;
@@ -49,7 +56,7 @@ export const geoService = {
             ...options
         };
 
-        if (Capacitor.isNativePlatform()) {
+        if (isNativeApp()) {
             const handle = { type: 'capacitor', id: null, cancelled: false };
 
             (async () => {
@@ -61,6 +68,7 @@ export const geoService = {
                 }
 
                 try {
+                    const Geolocation = await loadNativeGeo();
                     const watchId = await Geolocation.watchPosition(opts, (pos, err) => {
                         if (handle.cancelled) return;
                         if (err) {
@@ -114,7 +122,9 @@ export const geoService = {
         if (handle.type === 'capacitor') {
             handle.cancelled = true;
             if (handle.id != null) {
-                Geolocation.clearWatch({ id: handle.id }).catch(() => {});
+                loadNativeGeo()
+                    .then((Geolocation) => Geolocation.clearWatch({ id: handle.id }))
+                    .catch(() => {});
             }
             return;
         }
