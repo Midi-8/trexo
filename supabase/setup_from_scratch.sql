@@ -11,8 +11,8 @@ create table if not exists public.profiles (
     full_name text not null default 'Atleta',
     avatar_url text not null default '',
     username text not null default '',
-    height_cm integer not null default 175 check (height_cm > 0),
-    weight_kg numeric(5, 1) not null default 70 check (weight_kg > 0),
+    height_cm integer check (height_cm is null or height_cm > 0),
+    weight_kg numeric(5, 1) check (weight_kg is null or weight_kg > 0),
     pace_avg integer not null default 330 check (pace_avg > 0),
     athlete_level text not null default 'Iniciante',
     current_group_code text not null default '',
@@ -33,6 +33,23 @@ alter table public.profiles
 alter table public.profiles
     add constraint profiles_role_check
     check (role in ('member', 'admin', 'owner', 'captain'));
+
+-- Altura e Peso opcionais no onboarding (editáveis no Perfil de Atleta)
+alter table public.profiles
+    alter column height_cm drop not null,
+    alter column height_cm drop default,
+    alter column weight_kg drop not null,
+    alter column weight_kg drop default;
+
+alter table public.profiles
+    drop constraint if exists profiles_height_cm_check,
+    drop constraint if exists profiles_weight_kg_check;
+
+alter table public.profiles
+    add constraint profiles_height_cm_check
+        check (height_cm is null or (height_cm >= 100 and height_cm <= 250)),
+    add constraint profiles_weight_kg_check
+        check (weight_kg is null or (weight_kg >= 30 and weight_kg <= 220));
 
 -- 1B. GROUPS & GROUP_MEMBERS
 create table if not exists public.groups (
@@ -187,9 +204,19 @@ create table if not exists public.posts (
     photo_url text not null,
     distance_km numeric(6, 2) not null default 5.0 check (distance_km >= 0),
     pace_label text not null default '5:15/KM',
+    challenge_prompt text,
+    is_late boolean not null default false,
+    late_by_sec integer not null default 0 check (late_by_sec >= 0),
+    captured_at timestamptz,
     likes_count integer not null default 0 check (likes_count >= 0),
     created_at timestamptz not null default now()
 );
+
+alter table public.posts
+    add column if not exists challenge_prompt text,
+    add column if not exists is_late boolean not null default false,
+    add column if not exists late_by_sec integer not null default 0,
+    add column if not exists captured_at timestamptz;
 
 create index if not exists posts_created_at_idx
     on public.posts (created_at desc);

@@ -140,6 +140,8 @@ function initApp() {
     let authResolved = false;
     let isEditingProfile = false;
     let latestGroupPhotoUrl = '';
+    let latestCaptureMeta = null;
+    let rewardReturnToRun = false;
     let currentSelectedPace = '';
     let rouletteChannel = null;
 
@@ -195,18 +197,48 @@ function initApp() {
         getActiveGroupCode,
         getActiveUserName,
         getCustomMission: () => homeDataController.getCustomMission(),
-        onClose: () => showView(viewHome),
-        onUploadSuccess: async (publicUrl) => {
-            const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
+        onClose: ({ fromActiveRun } = {}) => {
+            showView(fromActiveRun && runTrackerController?.isActive() ? viewRun : viewHome);
+        },
+        onPublishPost: async (postPayload) => {
+            const fallbackPace = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
+            const cleanPace =
+                postPayload.paceLabel && !postPayload.paceLabel.startsWith('--')
+                    ? postPayload.paceLabel
+                    : `${fallbackPace} /km`;
             await feedController.publishRoulettePost({
-                photoUrl: publicUrl,
-                distanceKm: 5.0,
-                paceLabel: `${paceFormatted}/KM`
+                ...postPayload,
+                paceLabel: cleanPace
             });
             invalidateTabCache('feed');
+        },
+        onUploadSuccess: ({ publicUrl, fromActiveRun, challenge, telemetry, isLate, lateBySec }) => {
+            latestCaptureMeta = { challenge, telemetry, isLate, lateBySec };
+            rewardReturnToRun = Boolean(fromActiveRun && runTrackerController?.isActive());
+            const rewardBack = document.getElementById('rewardBackBtn');
+            if (rewardBack) {
+                rewardBack.textContent = rewardReturnToRun ? 'Voltar à Corrida' : 'Voltar ao Grupo';
+            }
             openRewardView(publicUrl);
+        },
+        onQueuedOffline: (_queuedItem, { fromActiveRun } = {}) => {
+            invalidateTabCache('feed');
+            showView(fromActiveRun && runTrackerController?.isActive() ? viewRun : viewHome);
+        },
+        onQueueUpdated: () => {
+            invalidateTabCache('feed');
+            if (activeView === viewFeed) {
+                feedController.load();
+            }
         }
     });
+
+    const offlineSyncPill = document.getElementById('offlineSyncPill');
+    if (offlineSyncPill) {
+        offlineSyncPill.addEventListener('click', () => {
+            cameraController.syncOfflineQueue({ silent: false });
+        });
+    }
 
     let groupHubController = null;
     let runTrackerController = null;
@@ -232,8 +264,17 @@ function initApp() {
         supabase,
         getCurrentUser: () => currentUser,
         getActiveGroupCode,
+        getCustomMission: () => homeDataController.getCustomMission(),
         liveRunController,
         onClose: () => showView(viewHome),
+        onBeRealAlert: ({ challenge, telemetry }) => {
+            openCameraFlow({
+                challenge,
+                telemetry,
+                fromActiveRun: true,
+                isRoulette: false
+            });
+        },
         onFinishRun: async ({ distanceKm, paceLabel, routePoints }) => {
             await homeDataController.addMonthlyKm(distanceKm);
             const shoeRes = await addKmToActiveShoe({
@@ -361,7 +402,13 @@ function initApp() {
         if (activeView === viewCamera && viewElement !== viewCamera) {
             cameraController.reset();
         }
-        if (activeView === viewRun && viewElement !== viewRun) {
+        // Keep active run alive when transitioning between Run <-> Camera <-> Reward (BeReal flow)
+        if (
+            activeView === viewRun &&
+            viewElement !== viewRun &&
+            viewElement !== viewCamera &&
+            viewElement !== viewReward
+        ) {
             runTrackerController.reset();
         }
         if (activeView === viewHome && viewElement !== viewHome) {
@@ -382,9 +429,9 @@ function initApp() {
         }, 40);
     }
 
-    function openCameraFlow() {
+    function openCameraFlow(options = {}) {
         showView(viewCamera);
-        cameraController.open();
+        cameraController.open(options);
     }
 
     function openRewardView(photoUrl) {
@@ -401,11 +448,24 @@ function initApp() {
         const gCode = getActiveGroupCode();
         const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
         const training = homeDataController.getCurrentTraining();
+        const tel = latestCaptureMeta?.telemetry;
+        const challengeLabel = latestCaptureMeta?.challenge?.shortLabel;
+        const distText =
+            tel && Number(tel.distanceKm) > 0
+                ? `${Number(tel.distanceKm).toFixed(2)} KM`
+                : training?.title || 'TREINO FEITO';
+        const paceText =
+            tel?.paceLabel && !tel.paceLabel.startsWith('--')
+                ? `PACE: ${tel.paceLabel.toUpperCase()}`
+                : `PACE MÉDIO: ${paceFormatted}/KM`;
+
         revealController.setData({
             photoUrl: photoUrl || latestGroupPhotoUrl,
-            tagText: `TRÉXIMO • ${gCode}`,
-            distanceText: training?.title || 'TREINO FEITO',
-            paceText: `PACE MÉDIO: ${paceFormatted}/KM`
+            tagText: challengeLabel
+                ? `${challengeLabel.toUpperCase()} · ${gCode}`
+                : `TRÉXIMO · ${gCode}`,
+            distanceText: distText,
+            paceText
         });
         showView(viewReveal);
     }
@@ -457,14 +517,18 @@ function initApp() {
     }
 
     function prefillProfileForm(profile) {
-        const heightInput = document.getElementById('profileHeight');
-        const weightInput = document.getElementById('profileWeight');
+        const nameInput = document.getElementById('profileName');
         const paceInput = document.getElementById('profilePace');
         const levelSelect = document.getElementById('profileLevel');
 
+        const fallbackName =
+            profile?.full_name ||
+            currentUser?.user_metadata?.full_name ||
+            currentUser?.email?.split('@')[0] ||
+            '';
+
+        if (nameInput) nameInput.value = fallbackName;
         if (profile) {
-            if (heightInput && profile.height_cm) heightInput.value = profile.height_cm;
-            if (weightInput && profile.weight_kg) weightInput.value = profile.weight_kg;
             if (paceInput && profile.pace_avg) paceInput.value = formatPaceFromSeconds(profile.pace_avg);
             if (levelSelect && profile.athlete_level) levelSelect.value = profile.athlete_level;
         }
@@ -590,6 +654,7 @@ function initApp() {
         syncCheckInStatus();
         invalidateTabCache();
         homeDataController.load();
+        cameraController.syncOfflineQueue({ silent: true });
         lastTabLoadAt.home = Date.now();
         showView(viewHome);
     }
@@ -917,7 +982,13 @@ function initApp() {
 
         if (newRow.chosen_name === activeUserName) {
             triggerRouletteAlert();
-            openCameraFlow();
+            openCameraFlow({
+                isRoulette: true,
+                fromActiveRun: runTrackerController?.isActive(),
+                telemetry: runTrackerController?.isActive()
+                    ? runTrackerController.getLiveTelemetry()
+                    : null
+            });
             showToast('Calhou-te a foto do grupo.', 3600, 'light');
         } else {
             showToast(`${newRow.chosen_name} foi escolhido para a foto.`, 3600, 'volt');
@@ -1049,17 +1120,12 @@ function initApp() {
             e.preventDefault();
             if (!currentUser) return;
 
-            const heightNum = Number(document.getElementById('profileHeight')?.value);
-            const weightNum = Number(document.getElementById('profileWeight')?.value);
+            const nameVal = String(document.getElementById('profileName')?.value || '').trim();
             const paceSeconds = parsePaceToSeconds(document.getElementById('profilePace')?.value);
             const level = document.getElementById('profileLevel')?.value;
 
-            if (!heightNum || heightNum < 100 || heightNum > 250) {
-                showToast('Indica uma altura válida (100 a 250 cm).', 3000, 'error');
-                return;
-            }
-            if (!weightNum || weightNum < 30 || weightNum > 250) {
-                showToast('Indica um peso válido (30 a 250 kg).', 3000, 'error');
+            if (nameVal.length < 2) {
+                showToast('Indica o teu nome (mínimo 2 caracteres).', 3000, 'error');
                 return;
             }
             if (!paceSeconds) {
@@ -1077,17 +1143,10 @@ function initApp() {
             }
 
             try {
-                const uName =
-                    currentUser.user_metadata?.full_name ||
-                    currentUser.email?.split('@')[0] ||
-                    'Atleta';
-
                 const baseFields = {
-                    full_name: uName,
+                    full_name: nameVal,
                     avatar_url: currentProfile?.avatar_url || currentUser.user_metadata?.avatar_url || '',
                     username: currentUser.email?.split('@')[0] || `user_${Date.now()}`,
-                    height_cm: heightNum,
-                    weight_kg: weightNum,
                     pace_avg: paceSeconds,
                     athlete_level: level || 'Iniciante'
                 };
@@ -1107,6 +1166,22 @@ function initApp() {
                           'Timeout ao criar perfil.'
                       );
 
+                if (!hasExistingProfile && error && error.code === '23502') {
+                    // Compatibilidade se a migração 010 (height_cm/weight_kg opcionais) ainda não tiver corrido
+                    const fallbackInsert = await withTimeout(
+                        supabase.from('profiles').insert({
+                            id: currentUser.id,
+                            ...baseFields,
+                            height_cm: currentProfile?.height_cm || 175,
+                            weight_kg: currentProfile?.weight_kg || 70,
+                            current_group_code: ''
+                        }),
+                        REQUEST_TIMEOUT_MS,
+                        'Timeout ao criar perfil.'
+                    );
+                    error = fallbackInsert.error;
+                }
+
                 if (
                     !hasExistingProfile &&
                     error &&
@@ -1124,7 +1199,7 @@ function initApp() {
 
                 if (error) throw error;
                 currentProfile = { ...(currentProfile || {}), id: currentUser.id, ...baseFields };
-                localStorage.setItem('userName', uName);
+                localStorage.setItem('userName', nameVal);
 
                 const wasEditing = isEditingProfile;
                 isEditingProfile = false;
@@ -1320,7 +1395,13 @@ function initApp() {
     // --- CAMERA, RUN TRACKER & LEADERBOARD SHORTCUTS ---
     if (homeCameraBtn) {
         homeCameraBtn.addEventListener('click', () => {
-            openCameraFlow();
+            openCameraFlow({
+                isRoulette: false,
+                fromActiveRun: runTrackerController?.isActive(),
+                telemetry: runTrackerController?.isActive()
+                    ? runTrackerController.getLiveTelemetry()
+                    : null
+            });
         });
     }
 
@@ -1507,7 +1588,12 @@ function initApp() {
 
     if (rewardBackBtn) {
         rewardBackBtn.addEventListener('click', () => {
-            showView(viewHome);
+            if (rewardReturnToRun && runTrackerController?.isActive()) {
+                rewardReturnToRun = false;
+                showView(viewRun);
+            } else {
+                showView(viewHome);
+            }
         });
     }
 

@@ -1,4 +1,6 @@
-// UI helpers: toast notifications, haptic/audio roulette alert & PWA SW
+// UI helpers: toast notifications, offline sync badge, haptic/audio alerts & PWA SW
+
+import { notificationService } from './services/notificationService.js';
 
 let toastTimer = null;
 
@@ -18,49 +20,26 @@ export function showToast(message, durationMs = 3000, variant = 'volt') {
     }, durationMs);
 }
 
-/**
- * Triggers vibration + a short energetic dual-tone beep when selected by the roulette.
- * Fails silently on browsers/devices that block autoplay audio or lack Vibration API.
- */
+export function updateOfflineSyncBadge(pendingCount, { syncing = false } = {}) {
+    const badge = document.getElementById('offlineSyncPill');
+    if (!badge) return;
+    if (!pendingCount || pendingCount <= 0) {
+        badge.classList.add('hidden');
+        badge.classList.remove('is-syncing');
+        return;
+    }
+    badge.textContent = syncing
+        ? `A sincronizar (${pendingCount})...`
+        : pendingCount === 1
+          ? 'Guardado para sincronizar'
+          : `${pendingCount} fotos guardadas para sincronizar`;
+    badge.classList.remove('hidden');
+    badge.classList.toggle('is-syncing', syncing);
+}
+
 export function triggerRouletteAlert() {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-            navigator.vibrate([180, 90, 180, 90, 320]);
-        } catch {
-            // Ignore restricted vibration contexts
-        }
-    }
-
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-
-    try {
-        const ctx = new AudioCtx();
-        const now = ctx.currentTime;
-        const notes = [880, 1174.66]; // A5 -> D6 crisp athletic chime
-
-        notes.forEach((freq, idx) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-
-            gain.gain.setValueAtTime(0.001, now + idx * 0.14);
-            gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.18);
-
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(now + idx * 0.14);
-            osc.stop(now + idx * 0.14 + 0.2);
-        });
-
-        setTimeout(() => {
-            ctx.close().catch(() => {});
-        }, 600);
-    } catch {
-        // Autoplay policy may block before user gesture
-    }
+    notificationService.vibrate([180, 90, 180, 90, 320]);
+    notificationService.playAlertChime([880, 1174.66]);
 }
 
 export function registerServiceWorker() {

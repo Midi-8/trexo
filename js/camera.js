@@ -1,44 +1,11 @@
-// Camera & Roulette Photo Capture Controller (Dynamic Missions + Gallery Upload)
+// Camera & BeReal Capture Controller (Uses Capacitor-ready cameraService, timerService & IndexedDB offlineQueueService)
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
-import { showToast } from './ui.js';
+import { showToast, updateOfflineSyncBadge } from './ui.js';
 import { incrementPhotosTakenCount } from './leaderboard.js';
-
-const MISSION_DECK = [
-    'Foto de grupo antes de arrancar.',
-    'Todos os ténis em círculo no chão.',
-    'Foto em movimento durante o treino.',
-    'Os relógios lado a lado no final.',
-    'Foto do grupo com a vista do percurso.',
-    'Retrato do grupo no alongamento.'
-];
-
-function fileToCompressedBlob(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('Falha ao ler ficheiro.'));
-        reader.onload = () => {
-            const img = new Image();
-            img.onerror = () => reject(new Error('Formato de imagem inválido.'));
-            img.onload = () => {
-                const maxSide = 1440;
-                const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.round(img.width * scale);
-                canvas.height = Math.round(img.height * scale);
-                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-                canvas.toBlob(
-                    (blob) => resolve({ blob, dataUrl }),
-                    'image/jpeg',
-                    0.84
-                );
-            };
-            img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-    });
-}
+import { cameraService } from './services/cameraService.js';
+import { pickChallengePrompt, timerService } from './services/timerService.js';
+import { offlineQueueService } from './services/offlineQueueService.js';
 
 export function createCameraController({
     supabase,
@@ -47,12 +14,18 @@ export function createCameraController({
     getActiveUserName,
     getCustomMission,
     onClose,
-    onUploadSuccess
+    onPublishPost,
+    onUploadSuccess,
+    onQueuedOffline,
+    onQueueUpdated
 }) {
     const camVideoFeed = document.getElementById('camVideoFeed');
     const camCanvas = document.getElementById('camCanvas');
+    const camTimerPill = document.querySelector('.cam-timer-warning');
     const camCountdownEl = document.getElementById('camCountdown');
+    const camMissionTitleEl = document.getElementById('camMissionTitle');
     const camMissionTextEl = document.getElementById('camMissionText');
+    const camTelemetryPillEl = document.getElementById('camTelemetryPill');
     const camShuffleMissionBtn = document.getElementById('camShuffleMissionBtn');
     const camShutterBtn = document.getElementById('camShutterBtn');
     const camFlashBtn = document.getElementById('camFlashBtn');
@@ -62,33 +35,67 @@ export function createCameraController({
     const camCloseBtn = document.getElementById('camCloseBtn');
     const camFlashOverlay = document.getElementById('camFlashOverlay');
     const camLoadingOverlay = document.getElementById('camLoadingOverlay');
+    const camLoadingText = camLoadingOverlay?.querySelector('p');
 
-    let timerInterval = null;
     let cameraStream = null;
     let currentFacingMode = 'environment';
     let isTorchOn = false;
     let isCapturing = false;
-    let currentMissionIdx = 0;
 
-    function pickMission({ forceRandom = false } = {}) {
-        const custom = !forceRandom && typeof getCustomMission === 'function' ? getCustomMission() : '';
-        if (custom) {
-            if (camMissionTextEl) camMissionTextEl.textContent = custom;
-            return;
+    // Active BeReal capture session state
+    let activeChallenge = pickChallengePrompt();
+    let activeTelemetry = null;
+    let sessionFromActiveRun = false;
+    let sessionIsRoulette = false;
+
+    const countdown = timerService.createCaptureCountdown({
+        durationSec: 60,
+        onTick: ({ remainingSec, isLate, formatted }) => {
+            if (camCountdownEl) {
+                camCountdownEl.textContent = isLate ? `ATRASO ${formatted}` : formatted;
+                camCountdownEl.style.color = isLate
+                    ? '#F59E0B'
+                    : remainingSec <= 10
+                      ? '#FF453A'
+                      : '#FAFAF9';
+            }
+            if (camTimerPill) {
+                camTimerPill.classList.toggle('is-late', isLate);
+            }
+        },
+        onExpire: () => {
+            showToast('01:00 esgotado — ainda podes publicar (marcado como Fora de tempo).', 3600, 'light');
         }
-        let nextIdx = Math.floor(Math.random() * MISSION_DECK.length);
-        if (nextIdx === currentMissionIdx && MISSION_DECK.length > 1) {
-            nextIdx = (nextIdx + 1) % MISSION_DECK.length;
+    });
+
+    function renderSessionHeader() {
+        if (camMissionTitleEl) {
+            camMissionTitleEl.textContent = sessionFromActiveRun
+                ? 'HORA DO TRÉXIMO'
+                : 'MOMENTO DO GRUPO';
         }
-        currentMissionIdx = nextIdx;
-        if (camMissionTextEl) camMissionTextEl.textContent = MISSION_DECK[currentMissionIdx];
+        if (camMissionTextEl) {
+            camMissionTextEl.textContent = activeChallenge.prompt;
+        }
+        if (camTelemetryPillEl) {
+            const hasTelemetry =
+                activeTelemetry &&
+                (activeTelemetry.distanceKm > 0 ||
+                    (activeTelemetry.paceLabel && activeTelemetry.paceLabel !== '--:-- /km'));
+            if (hasTelemetry) {
+                const kmStr = `${Number(activeTelemetry.distanceKm || 0).toFixed(2)} km`;
+                const paceStr = activeTelemetry.paceLabel || '--:-- /km';
+                camTelemetryPillEl.textContent = `${kmStr} · ${paceStr}`;
+                camTelemetryPillEl.classList.remove('hidden');
+            } else {
+                camTelemetryPillEl.classList.add('hidden');
+            }
+        }
     }
 
     function stopFeed() {
-        if (cameraStream) {
-            cameraStream.getTracks().forEach((track) => track.stop());
-            cameraStream = null;
-        }
+        cameraService.stopStream(cameraStream);
+        cameraStream = null;
         if (camVideoFeed) {
             camVideoFeed.srcObject = null;
         }
@@ -96,35 +103,26 @@ export function createCameraController({
         if (camFlashBtn) camFlashBtn.classList.remove('active');
     }
 
-    function stopCountdown() {
-        if (timerInterval) {
-            clearInterval(timerInterval);
-            timerInterval = null;
-        }
-    }
-
     function reset() {
         stopFeed();
-        stopCountdown();
+        countdown.stop();
         isCapturing = false;
         if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
         if (camShutterBtn) camShutterBtn.disabled = false;
+        if (camTimerPill) camTimerPill.classList.remove('is-late');
     }
 
     async function startFeed(facingMode = currentFacingMode) {
         if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
         stopFeed();
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (!cameraService.isStreamSupported()) {
             showToast('Sem acesso à câmara — podes usar o botão de Galeria.', 3500, 'light');
             return;
         }
 
         try {
-            cameraStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { ideal: facingMode } },
-                audio: false
-            });
+            cameraStream = await cameraService.openStream({ facingMode });
             if (camVideoFeed) {
                 camVideoFeed.srcObject = cameraStream;
             }
@@ -134,49 +132,28 @@ export function createCameraController({
         }
     }
 
-    function startCountdown(seconds = 60) {
-        stopCountdown();
-        let timeLeft = seconds;
+    /**
+     * Uploads a single IndexedDB queued item to Supabase Storage + posts (+ roulette_spins when applicable).
+     */
+    async function uploadQueuedItem(item) {
+        if (!supabase) throw new Error('Cliente Supabase indisponível.');
+        const userId = item.userId || getCurrentUser()?.id;
+        if (!userId) throw new Error('Sessão inválida. Inicia sessão novamente.');
 
-        if (camCountdownEl) {
-            camCountdownEl.textContent = '01:00';
-            camCountdownEl.style.color = '#FFFFFF';
-        }
+        const uploadBlob =
+            item.blob instanceof Blob
+                ? item.blob
+                : item.dataUrl
+                  ? await (await fetch(item.dataUrl)).blob()
+                  : null;
+        if (!uploadBlob) throw new Error('Imagem inválida na fila offline.');
 
-        timerInterval = setInterval(() => {
-            timeLeft--;
-            if (timeLeft >= 0) {
-                if (camCountdownEl) {
-                    const s = String(timeLeft).padStart(2, '0');
-                    camCountdownEl.textContent = `00:${s}`;
-                    if (timeLeft <= 10) camCountdownEl.style.color = '#FF453A';
-                }
-            } else {
-                stopCountdown();
-                showToast('O tempo acabou, mas ainda podes enviar a foto.', 3200, 'light');
-            }
-        }, 1000);
-    }
-
-    async function uploadAndBroadcast({ blob, dataUrl }) {
-        const gCode = getActiveGroupCode();
-        const uName = getActiveUserName();
-        const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-        if (!user?.id) {
-            throw new Error('Sessão inválida. Inicia sessão novamente.');
-        }
-
-        stopFeed();
-        stopCountdown();
-        incrementPhotosTakenCount();
-
-        // Store under user's own folder so Storage RLS prevents cross-user overwrites
-        const fileName = `${user.id}/${gCode}_${Date.now()}.jpg`;
+        const fileName = `${userId}/${item.groupCode}_${item.capturedEpoch || Date.now()}.jpg`;
 
         const { error: uploadError } = await withTimeout(
             supabase.storage
                 .from('treximo-photos')
-                .upload(fileName, blob, { contentType: 'image/jpeg', upsert: false }),
+                .upload(fileName, uploadBlob, { contentType: 'image/jpeg', upsert: false }),
             15000,
             'Timeout ao enviar a foto.'
         );
@@ -187,30 +164,177 @@ export function createCameraController({
             .getPublicUrl(fileName);
         const publicUrl = publicUrlData.publicUrl;
 
-        const { error: dbError } = await withTimeout(
-            supabase
-                .from('roulette_spins')
-                .upsert(
-                    { group_code: gCode, chosen_name: uName, photo_url: publicUrl },
-                    { onConflict: 'group_code' }
-                ),
-            REQUEST_TIMEOUT_MS,
-            'Timeout ao atualizar a roleta.'
-        );
-        if (dbError) throw dbError;
+        // Broadcast on roulette_spins when in roulette/group mode
+        if (item.isRoulette) {
+            await withTimeout(
+                supabase
+                    .from('roulette_spins')
+                    .upsert(
+                        {
+                            group_code: item.groupCode,
+                            chosen_name: item.authorName,
+                            photo_url: publicUrl
+                        },
+                        { onConflict: 'group_code' }
+                    ),
+                REQUEST_TIMEOUT_MS,
+                'Timeout ao atualizar a roleta.'
+            );
+        }
 
-        onUploadSuccess(publicUrl);
+        if (typeof onPublishPost === 'function') {
+            await onPublishPost({
+                photoUrl: publicUrl,
+                groupCode: item.groupCode,
+                authorName: item.authorName,
+                distanceKm: item.distanceKm,
+                paceLabel: item.paceLabel,
+                challengePrompt: item.challengeShort || item.challengePrompt,
+                isLate: Boolean(item.isLate),
+                lateBySec: Number(item.lateBySec) || 0,
+                capturedAt: item.capturedAt
+            });
+        }
+
+        return { publicUrl };
     }
 
-    function open() {
-        pickMission({ forceRandom: false });
+    async function syncOfflineQueue({ silent = false } = {}) {
+        const countBefore = await offlineQueueService.getCount();
+        if (countBefore === 0) {
+            updateOfflineSyncBadge(0);
+            return { synced: 0, remaining: 0 };
+        }
+        if (!offlineQueueService.isOnline()) {
+            updateOfflineSyncBadge(countBefore, { syncing: false });
+            return { synced: 0, remaining: countBefore };
+        }
+
+        updateOfflineSyncBadge(countBefore, { syncing: true });
+        const result = await offlineQueueService.flush(uploadQueuedItem, {
+            onQueueChange: (remaining) => {
+                updateOfflineSyncBadge(remaining, { syncing: false });
+                onQueueUpdated?.(remaining);
+            }
+        });
+
+        if (result.synced > 0 && !silent) {
+            showToast(
+                result.synced === 1
+                    ? 'Foto sincronizada com sucesso!'
+                    : `${result.synced} fotos sincronizadas!`,
+                3000,
+                'volt'
+            );
+        }
+        return result;
+    }
+
+    offlineQueueService.bindAutoSync(() => {
+        syncOfflineQueue({ silent: false });
+    });
+
+    /**
+     * Offline-first capture pipeline:
+     * 1. Persist Blob + telemetry + challenge into IndexedDB immediately.
+     * 2. If online, attempt upload now and clear from IndexedDB on success.
+     * 3. If offline or network fails, keep persisted and show "Guardado para sincronizar".
+     */
+    async function enqueueAndProcessCapture({ blob, dataUrl }) {
+        const gCode = getActiveGroupCode();
+        const uName = getActiveUserName();
+        const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+        if (!user?.id) {
+            throw new Error('Sessão inválida. Inicia sessão novamente.');
+        }
+
+        const timerState = countdown.getState();
+        stopFeed();
+        countdown.stop();
+        incrementPhotosTakenCount();
+
+        if (camLoadingText) camLoadingText.textContent = 'A GUARDAR...';
+
+        const queuedItem = await offlineQueueService.enqueue({
+            userId: user.id,
+            groupCode: gCode,
+            authorName: uName,
+            clubName: `Grupo ${gCode}`,
+            blob,
+            dataUrl,
+            challengePrompt: activeChallenge.prompt,
+            challengeShort: activeChallenge.shortLabel,
+            distanceKm: Number(activeTelemetry?.distanceKm || 0),
+            paceLabel: activeTelemetry?.paceLabel || '',
+            isLate: Boolean(timerState.isLate),
+            lateBySec: Number(timerState.lateBySec) || 0,
+            isRoulette: Boolean(sessionIsRoulette),
+            fromActiveRun: Boolean(sessionFromActiveRun),
+            capturedAt: new Date().toISOString(),
+            capturedEpoch: Date.now()
+        });
+
+        const pendingCount = await offlineQueueService.getCount();
+        updateOfflineSyncBadge(pendingCount, { syncing: offlineQueueService.isOnline() });
+        onQueueUpdated?.(pendingCount);
+
+        // If offline right now, don't hang waiting on network — return smoothly!
+        if (!offlineQueueService.isOnline()) {
+            if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
+            updateOfflineSyncBadge(pendingCount, { syncing: false });
+            showToast('Sem rede — guardado para sincronizar automaticamente.', 3600, 'light');
+            onQueuedOffline?.(queuedItem, { fromActiveRun: sessionFromActiveRun });
+            return;
+        }
+
+        if (camLoadingText) camLoadingText.textContent = 'A ENVIAR...';
+
+        try {
+            const { publicUrl } = await uploadQueuedItem(queuedItem);
+            await offlineQueueService.remove(queuedItem.id);
+            const remaining = await offlineQueueService.getCount();
+            updateOfflineSyncBadge(remaining, { syncing: false });
+            onQueueUpdated?.(remaining);
+
+            onUploadSuccess?.({
+                publicUrl,
+                fromActiveRun: sessionFromActiveRun,
+                challenge: activeChallenge,
+                telemetry: activeTelemetry,
+                isLate: queuedItem.isLate,
+                lateBySec: queuedItem.lateBySec
+            });
+        } catch (err) {
+            // Keep safely in IndexedDB for automatic retry when connection stabilizes
+            console.warn('Upload falhou, mantido na fila IndexedDB:', err);
+            await offlineQueueService.update(queuedItem.id, {
+                attempts: 1,
+                lastError: err?.message || 'Erro de rede'
+            });
+            if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
+            const remaining = await offlineQueueService.getCount();
+            updateOfflineSyncBadge(remaining, { syncing: false });
+            showToast('Guardado para sincronizar assim que a ligação voltar.', 3800, 'light');
+            onQueuedOffline?.(queuedItem, { fromActiveRun: sessionFromActiveRun });
+        }
+    }
+
+    function open({ challenge = null, telemetry = null, fromActiveRun = false, isRoulette = false } = {}) {
+        const custom = typeof getCustomMission === 'function' ? getCustomMission() : '';
+        activeChallenge = challenge || pickChallengePrompt({ customPrompt: custom });
+        activeTelemetry = telemetry || null;
+        sessionFromActiveRun = Boolean(fromActiveRun);
+        sessionIsRoulette = Boolean(isRoulette);
+
+        renderSessionHeader();
         startFeed(currentFacingMode);
-        startCountdown(60);
+        countdown.start(60);
     }
 
     if (camShuffleMissionBtn) {
         camShuffleMissionBtn.addEventListener('click', () => {
-            pickMission({ forceRandom: true });
+            activeChallenge = pickChallengePrompt();
+            renderSessionHeader();
         });
     }
 
@@ -224,29 +348,13 @@ export function createCameraController({
 
     if (camFlashBtn) {
         camFlashBtn.addEventListener('click', async () => {
-            if (!cameraStream) {
-                showToast('Câmara indisponível.', 2000, 'error');
-                return;
-            }
-            const [videoTrack] = cameraStream.getVideoTracks();
-            if (!videoTrack || typeof videoTrack.getCapabilities !== 'function') {
-                showToast('Flash não suportado neste dispositivo.', 2500, 'light');
-                return;
-            }
-            const capabilities = videoTrack.getCapabilities();
-            if (!capabilities.torch) {
-                showToast('Flash não suportado nesta câmara.', 2500, 'light');
-                return;
-            }
-
             try {
-                isTorchOn = !isTorchOn;
-                await videoTrack.applyConstraints({ advanced: [{ torch: isTorchOn }] });
+                isTorchOn = await cameraService.setTorch(cameraStream, !isTorchOn);
                 camFlashBtn.classList.toggle('active', isTorchOn);
-            } catch {
+            } catch (err) {
                 isTorchOn = false;
                 camFlashBtn.classList.remove('active');
-                showToast('Não foi possível ativar o flash.', 2500, 'error');
+                showToast(err?.message || 'Não foi possível ativar o flash.', 2500, 'light');
             }
         });
     }
@@ -267,9 +375,8 @@ export function createCameraController({
             if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
 
             try {
-                const { blob, dataUrl } = await fileToCompressedBlob(file);
-                if (!blob) throw new Error('Falha ao processar a foto da galeria.');
-                await uploadAndBroadcast({ blob, dataUrl });
+                const { blob, dataUrl } = await cameraService.compressFile(file);
+                await enqueueAndProcessCapture({ blob, dataUrl });
             } catch (err) {
                 console.error('Erro no upload da galeria:', err);
                 if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
@@ -284,7 +391,7 @@ export function createCameraController({
     if (camCloseBtn) {
         camCloseBtn.addEventListener('click', () => {
             if (isCapturing) return;
-            onClose();
+            onClose?.({ fromActiveRun: sessionFromActiveRun });
         });
     }
 
@@ -293,7 +400,6 @@ export function createCameraController({
             if (isCapturing) return;
             isCapturing = true;
             camShutterBtn.disabled = true;
-            stopCountdown();
 
             if (camFlashOverlay) {
                 camFlashOverlay.classList.remove('hidden');
@@ -309,33 +415,13 @@ export function createCameraController({
                 if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
 
                 try {
-                    const hasVideoFrame =
-                        camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
-
-                    if (!camVideoFeed || !camCanvas || !hasVideoFrame) {
-                        throw new Error('Câmara indisponível — usa o botão de Galeria.');
-                    }
-
-                    const maxSide = 1440;
-                    const scale = Math.min(1, maxSide / Math.max(camVideoFeed.videoWidth, camVideoFeed.videoHeight));
-                    camCanvas.width = Math.round(camVideoFeed.videoWidth * scale);
-                    camCanvas.height = Math.round(camVideoFeed.videoHeight * scale);
-                    const ctx = camCanvas.getContext('2d');
-                    ctx.imageSmoothingEnabled = true;
-                    ctx.imageSmoothingQuality = 'high';
-                    ctx.drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
-
-                    const imageBlob = await new Promise((resolve) =>
-                        camCanvas.toBlob(resolve, 'image/jpeg', 0.82)
+                    const { blob, dataUrl } = await cameraService.captureVideoFrame(
+                        camVideoFeed,
+                        camCanvas
                     );
-                    if (!imageBlob) throw new Error('Falha ao comprimir a imagem.');
-
-                    await uploadAndBroadcast({
-                        blob: imageBlob,
-                        dataUrl: camCanvas.toDataURL('image/jpeg', 0.82)
-                    });
+                    await enqueueAndProcessCapture({ blob, dataUrl });
                 } catch (err) {
-                    console.error('Erro na captura/upload da câmara:', err);
+                    console.error('Erro na captura da câmara:', err);
                     if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
                     showToast(`Erro ao processar foto: ${err.message}`, 4000, 'error');
                 } finally {
@@ -349,6 +435,7 @@ export function createCameraController({
     return {
         open,
         reset,
+        syncOfflineQueue,
         hideLoading: () => {
             if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
         }

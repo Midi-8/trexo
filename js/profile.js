@@ -334,6 +334,11 @@ export function createProfileHubController({
     const pr21kInput = document.getElementById('pr21kInput');
     const pr42kInput = document.getElementById('pr42kInput');
 
+    // Optional Body Metrics (moved out of initial onboarding to reduce friction)
+    const bodyForm = document.getElementById('profileBodyForm');
+    const bodyHeightInput = document.getElementById('profileHubHeight');
+    const bodyWeightInput = document.getElementById('profileHubWeight');
+
     // Splits Calculator
     const splitPaceRange = document.getElementById('splitPaceRange');
     const splitPaceValueEl = document.getElementById('splitPaceValue');
@@ -567,6 +572,56 @@ export function createProfileHubController({
                 }
             }
             showToast('Recordes guardados.', 2400, 'volt');
+        });
+    }
+
+    if (bodyForm) {
+        bodyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const hRaw = String(bodyHeightInput?.value || '').trim();
+            const wRaw = String(bodyWeightInput?.value || '').trim();
+
+            const heightVal = hRaw === '' ? null : Number(hRaw);
+            const weightVal = wRaw === '' ? null : Number(wRaw);
+
+            if (heightVal !== null && (Number.isNaN(heightVal) || heightVal < 100 || heightVal > 250)) {
+                showToast('Indica uma altura entre 100 e 250 cm (ou deixa vazio).', 3000, 'error');
+                return;
+            }
+            if (weightVal !== null && (Number.isNaN(weightVal) || weightVal < 30 || weightVal > 250)) {
+                showToast('Indica um peso entre 30 e 250 kg (ou deixa vazio).', 3000, 'error');
+                return;
+            }
+
+            const profile = getCurrentProfile();
+            if (profile) {
+                profile.height_cm = heightVal;
+                profile.weight_kg = weightVal;
+            }
+
+            if (supabase) {
+                const user = getCurrentUser();
+                if (user?.id) {
+                    try {
+                        const { error } = await supabase
+                            .from('profiles')
+                            .update({ height_cm: heightVal, weight_kg: weightVal })
+                            .eq('id', user.id);
+                        if (error) {
+                            // If DB still has NOT NULL before migration 010, only update non-null fields
+                            const fallbackPatch = {};
+                            if (heightVal !== null) fallbackPatch.height_cm = heightVal;
+                            if (weightVal !== null) fallbackPatch.weight_kg = weightVal;
+                            if (Object.keys(fallbackPatch).length > 0) {
+                                await supabase.from('profiles').update(fallbackPatch).eq('id', user.id);
+                            }
+                        }
+                    } catch (err) {
+                        console.warn('Erro ao guardar dados físicos:', err);
+                    }
+                }
+            }
+            showToast('Dados físicos atualizados.', 2400, 'volt');
         });
     }
 
@@ -851,6 +906,9 @@ export function createProfileHubController({
         if (pr10kInput) pr10kInput.value = prs.pr10k || '';
         if (pr21kInput) pr21kInput.value = prs.pr21k || '';
         if (pr42kInput) pr42kInput.value = prs.pr42k || '';
+
+        if (bodyHeightInput) bodyHeightInput.value = profile?.height_cm || '';
+        if (bodyWeightInput) bodyWeightInput.value = profile?.weight_kg || '';
 
         const initialPace = Math.max(210, Math.min(480, Number(profile?.pace_avg) || 315));
         if (splitPaceRange) splitPaceRange.value = String(initialPace);

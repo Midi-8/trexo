@@ -146,17 +146,64 @@
     letter-spacing: 0.01em;
 }
 
+.feed-status-stack {
+    position: absolute;
+    top: calc(68px + var(--safe-top));
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    z-index: 10;
+}
+
+.feed-status-pill {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 5px 10px;
+    border-radius: 999px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.feed-status-pill.is-late {
+    background: rgba(245, 158, 11, 0.24);
+    border: 1px solid rgba(245, 158, 11, 0.6);
+    color: #FDE68A;
+}
+
+.feed-status-pill.is-pending {
+    background: rgba(0, 105, 248, 0.28);
+    border: 1px solid rgba(0, 232, 178, 0.55);
+    color: var(--brand-mint);
+}
+
 .feed-stamp {
     position: absolute;
     bottom: calc(28px + var(--safe-bottom));
     left: 18px;
-    background: rgba(16, 16, 18, 0.68);
+    max-width: calc(100% - 96px);
+    background: rgba(11, 15, 23, 0.72);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 14px;
-    padding: 10px 16px;
+    border-radius: 16px;
+    padding: 10px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
     z-index: 10;
+}
+
+.feed-stamp-challenge {
+    color: var(--brand-mint);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.25;
 }
 
 .feed-stamp-text {

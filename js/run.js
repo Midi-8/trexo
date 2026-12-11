@@ -1,25 +1,15 @@
-// NRC-Style Live GPS Run Tracker & Route Tracing + Audio Coach + Wake Lock + Splits + GPX
+// NRC-Style Live GPS Run Tracker & Route Tracing + Wake Lock + Splits + GPX + BeReal Alert
 
 import { formatPaceFromSeconds } from './supabase.js';
 import { playCheerChime } from './live-run.js';
 import { showToast } from './ui.js';
+import { geoService, haversineKm } from './services/geoService.js';
+import { notificationService } from './services/notificationService.js';
+import { timerService } from './services/timerService.js';
 
 const LOCAL_RUNS_KEY = 'treximo_completed_runs_count';
 const LOCAL_RUN_HISTORY_KEY = 'treximo_run_history_v1';
-const AUDIO_COACH_KEY = 'treximo_audio_coach_v1';
 const HOLD_TO_FINISH_MS = 1100;
-
-function haversineKm(lat1, lon1, lat2, lon2) {
-    const toRad = (deg) => (deg * Math.PI) / 180;
-    const R = 6371;
-    const dLat = toRad(lat2 - lat1);
-    const dLon = toRad(lon2 - lon1);
-    const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-}
 
 export function formatDuration(totalSeconds) {
     const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
@@ -250,12 +240,13 @@ export function createRunTrackerController({
     supabase,
     getCurrentUser,
     getActiveGroupCode,
+    getCustomMission,
     liveRunController,
     onClose,
-    onFinishRun
+    onFinishRun,
+    onBeRealAlert
 }) {
     const backBtn = document.getElementById('runBackBtn');
-    const audioToggleBtn = document.getElementById('runAudioToggleBtn');
     const gpsStatusEl = document.getElementById('runGpsStatus');
     const distanceEl = document.getElementById('runDistanceValue');
     const timerEl = document.getElementById('runTimerValue');
@@ -265,6 +256,8 @@ export function createRunTrackerController({
     const startPauseBtn = document.getElementById('runStartPauseBtn');
     const finishBtn = document.getElementById('runFinishBtn');
     const finishLabelEl = finishBtn?.querySelector('.run-finish-label') || finishBtn;
+    const simBeRealBtn = document.getElementById('runSimBeRealBtn');
+    const beRealStatusPill = document.getElementById('runBeRealStatus');
 
     let isRunning = false;
     let elapsedSeconds = 0;
@@ -275,47 +268,53 @@ export function createRunTrackerController({
     let lastSplitKm = 0;
     let lastSplitElapsedSec = 0;
     let tickInterval = null;
-    let geoWatchId = null;
+    let geoWatchHandle = null;
     let wakeLock = null;
     let holdTimer = null;
-    let audioEnabled = localStorage.getItem(AUDIO_COACH_KEY) !== 'false';
 
-    function syncAudioToggleUI() {
-        if (!audioToggleBtn) return;
-        audioToggleBtn.classList.toggle('is-active', audioEnabled);
-        audioToggleBtn.classList.toggle('is-muted', !audioEnabled);
-        audioToggleBtn.setAttribute('aria-pressed', String(audioEnabled));
+    function getLiveTelemetrySnapshot() {
+        const paceFormatted = getCurrentPaceLabel();
+        return {
+            distanceKm: Number(distanceKm.toFixed(2)),
+            elapsedSeconds,
+            paceLabel: paceFormatted,
+            fromActiveRun: isRunning || elapsedSeconds > 0
+        };
     }
 
-    syncAudioToggleUI();
+    const beRealScheduler = timerService.createBeRealScheduler({
+        expectedDurationSec: 1800,
+        minRatio: 0.3,
+        maxRatio: 0.75,
+        onTrigger: ({ challenge, triggeredAt }) => {
+            updateBeRealStatusUI('Alerta disparado!');
+            notificationService.notifyBeRealAlert({
+                title: 'Hora do Tréximo!',
+                body: `${challenge.prompt} Tens 01:00.`
+            });
+            onBeRealAlert?.({
+                challenge,
+                triggeredAt,
+                telemetry: getLiveTelemetrySnapshot()
+            });
+        }
+    });
 
-    if (audioToggleBtn) {
-        audioToggleBtn.addEventListener('click', () => {
-            audioEnabled = !audioEnabled;
-            localStorage.setItem(AUDIO_COACH_KEY, String(audioEnabled));
-            syncAudioToggleUI();
-            showToast(audioEnabled ? 'Áudio ativado.' : 'Áudio desativado.', 2000, 'light');
-            if (!audioEnabled && window.speechSynthesis) {
-                window.speechSynthesis.cancel();
-            }
-        });
-    }
-
-    function speakCoach(text) {
-        if (!audioEnabled || !window.speechSynthesis || !text) return;
-        try {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(text);
-            utter.lang = 'pt-PT';
-            utter.rate = 1.02;
-            const voices = window.speechSynthesis.getVoices?.() || [];
-            const ptVoice =
-                voices.find((v) => v.lang?.toLowerCase() === 'pt-pt') ||
-                voices.find((v) => v.lang?.toLowerCase().startsWith('pt'));
-            if (ptVoice) utter.voice = ptVoice;
-            window.speechSynthesis.speak(utter);
-        } catch {
-            // Ignore speech synthesis errors on restricted browsers
+    function updateBeRealStatusUI(customText = '') {
+        if (!beRealStatusPill) return;
+        if (customText) {
+            beRealStatusPill.textContent = customText;
+            beRealStatusPill.classList.remove('hidden');
+            return;
+        }
+        if (isRunning && !beRealScheduler.hasTriggered()) {
+            beRealStatusPill.textContent = 'Alerta Tréximo armado';
+            beRealStatusPill.classList.remove('hidden');
+        } else if (beRealScheduler.hasTriggered()) {
+            beRealStatusPill.textContent = 'Momento Tréximo disparado';
+            beRealStatusPill.classList.remove('hidden');
+        } else {
+            beRealStatusPill.classList.add('hidden');
         }
     }
 
@@ -360,12 +359,7 @@ export function createRunTrackerController({
             lastSplitElapsedSec = elapsedSeconds;
             splits.push({ km: kmNum, splitSec, cumSec: elapsedSeconds });
 
-            const mins = Math.floor(splitSec / 60);
-            const secs = splitSec % 60;
             navigator.vibrate?.([100, 60, 100]);
-            speakCoach(
-                `Quilómetro ${kmNum}. Ritmo ${mins} e ${secs}.`
-            );
             showToast(
                 `KM ${kmNum} · ${formatPaceFromSeconds(splitSec)}/km`,
                 2800,
@@ -405,16 +399,15 @@ export function createRunTrackerController({
     }
 
     function startGeoWatch() {
-        if (!navigator.geolocation) {
+        if (!geoService.isSupported()) {
             setGpsBadge('SEM GPS NESTE DISPOSITIVO', false);
             return;
         }
 
         setGpsBadge('A LOCALIZAR GPS...', false);
-        geoWatchId = navigator.geolocation.watchPosition(
-            (pos) => {
+        geoWatchHandle = geoService.watchPosition(
+            ({ latitude, longitude, accuracy }) => {
                 setGpsBadge('GPS ATIVO', true);
-                const { latitude, longitude, accuracy } = pos.coords;
                 if (accuracy && accuracy > 45) return;
 
                 if (isRunning) {
@@ -439,15 +432,14 @@ export function createRunTrackerController({
             },
             () => {
                 setGpsBadge('GPS INDISPONÍVEL', false);
-            },
-            { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+            }
         );
     }
 
     function stopGeoWatch() {
-        if (geoWatchId !== null && navigator.geolocation) {
-            navigator.geolocation.clearWatch(geoWatchId);
-            geoWatchId = null;
+        if (geoWatchHandle) {
+            geoService.clearWatch(geoWatchHandle);
+            geoWatchHandle = null;
         }
     }
 
@@ -474,34 +466,34 @@ export function createRunTrackerController({
 
     function startRun() {
         if (isRunning) return;
-        const isResume = elapsedSeconds > 0;
         isRunning = true;
         lastCoords = null;
+        beRealScheduler.arm();
+        notificationService.requestPermission();
         startGeoWatch();
         requestWakeLock();
         stopTicker();
         tickInterval = setInterval(() => {
             elapsedSeconds++;
             updateDisplay();
+            const customPrompt = typeof getCustomMission === 'function' ? getCustomMission() : '';
+            beRealScheduler.tickActiveSecond(customPrompt);
         }, 1000);
         updateControlsUI();
+        updateBeRealStatusUI();
         liveRunController?.startBroadcast({
             distanceKm,
             paceLabel: getCurrentPaceLabel().replace(/\s+/g, '').toUpperCase()
         });
-        speakCoach(isResume ? 'Treino retomado.' : 'Treino iniciado.');
     }
 
-    function pauseRun({ silent = false } = {}) {
-        const wasRunning = isRunning;
+    function pauseRun() {
         isRunning = false;
         stopTicker();
         stopGeoWatch();
         releaseWakeLock();
         updateControlsUI();
-        if (wasRunning && !silent) {
-            speakCoach('Em pausa.');
-        }
+        updateBeRealStatusUI();
     }
 
     function cancelHoldFinish() {
@@ -515,8 +507,9 @@ export function createRunTrackerController({
 
     function reset() {
         cancelHoldFinish();
-        pauseRun({ silent: true });
+        pauseRun();
         liveRunController?.stopBroadcast();
+        beRealScheduler.reset();
         elapsedSeconds = 0;
         distanceKm = 0;
         lastCoords = null;
@@ -525,8 +518,20 @@ export function createRunTrackerController({
         lastSplitKm = 0;
         lastSplitElapsedSec = 0;
         setGpsBadge('PRONTO PARA CORRER', false);
+        updateBeRealStatusUI();
         updateDisplay();
         updateControlsUI();
+    }
+
+    if (simBeRealBtn) {
+        simBeRealBtn.addEventListener('click', () => {
+            // Auto-start run if user tests "Simular Alerta" directly from PRONTO PARA CORRER
+            if (!isRunning && elapsedSeconds === 0) {
+                startRun();
+            }
+            const customPrompt = typeof getCustomMission === 'function' ? getCustomMission() : '';
+            beRealScheduler.triggerNow(customPrompt);
+        });
     }
 
     function receiveCheer(fromName) {
@@ -535,7 +540,6 @@ export function createRunTrackerController({
         navigator.vibrate?.([80, 50, 140]);
         playCheerChime();
         showToast(`${sender} enviou-te apoio.`, 3000, 'volt');
-        speakCoach(`Apoio de ${sender}.`);
     }
 
     if (startPauseBtn) {
@@ -554,7 +558,7 @@ export function createRunTrackerController({
 
     async function completeRun() {
         cancelHoldFinish();
-        pauseRun({ silent: true });
+        pauseRun();
         liveRunController?.stopBroadcast();
 
         const finalKm = Number(distanceKm.toFixed(2));
@@ -565,8 +569,6 @@ export function createRunTrackerController({
             : '--:--/KM';
         const finalRoute = [...routePoints];
         const finalSplits = [...splits];
-
-        speakCoach(`Treino concluído. ${finalKm.toFixed(2)} quilómetros.`);
 
         const prevRuns = getCompletedRunsCount();
         localStorage.setItem(LOCAL_RUNS_KEY, String(prevRuns + 1));
@@ -633,8 +635,13 @@ export function createRunTrackerController({
     }
 
     return {
-        open: () => reset(),
+        open: () => {
+            if (!isRunning && elapsedSeconds === 0) reset();
+            else updateDisplay();
+        },
         reset,
-        receiveCheer
+        receiveCheer,
+        isActive: () => isRunning || elapsedSeconds > 0,
+        getLiveTelemetry: getLiveTelemetrySnapshot
     };
 }

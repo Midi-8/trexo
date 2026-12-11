@@ -23,7 +23,7 @@ treximo/
 │   ├── reveal.css              # Ecrã de revelação com traçado GPS e partilha de Story
 │   ├── feed.css                # Feed vertical FY + comentários
 │   ├── admin.css               # Gestão do Grupo (abas Treino, Calendário e Corredores)
-│   ├── run.css                 # Cronómetro & GPS Run Tracker (áudio, wake lock, segurar p/ terminar)
+│   ├── run.css                 # Cronómetro & GPS Run Tracker (wake lock, segurar p/ terminar)
 │   ├── leaderboard.css         # Ranking do grupo e conquistas
 │   └── profile.css             # Perfil, avatares/foto da galeria, recordes, ténis e histórico GPX
 ├── js/
@@ -36,12 +36,18 @@ treximo/
 │   ├── group-hub.js            # Chat Realtime, sondagens, meteorologia e detalhes do grupo
 │   ├── weather.js              # Previsão meteorológica Open-Meteo e sugestão de equipamento
 │   ├── feed.js                 # Feed FY (posts, gostos e comentários)
-│   ├── camera.js               # Câmara com sugestões, galeria, flip e flash
+│   ├── camera.js               # Câmara BeReal com desafios, contagem decrescente e fila offline
 │   ├── reveal.js               # Ecrã Reveal e gerador de Story PNG (1080×1920)
-│   ├── run.js                  # Tracker GPS, Coach de áudio PT, Wake Lock, splits e exportação GPX
+│   ├── run.js                  # Tracker GPS, alerta BeReal (30%–75%), Wake Lock, splits e GPX
 │   ├── live-run.js             # Presence/Broadcast Realtime ("Em corrida agora" + apoio ao vivo)
 │   ├── leaderboard.js          # Classificação do grupo e conquistas
-│   └── profile.js              # Perfil, avatares + upload de foto, recordes, ténis, gráfico e .ics
+│   ├── profile.js              # Perfil, avatares + foto, dados físicos opcionais, recordes e ténis
+│   └── services/               # Camada desacoplada do DOM (pronta para Capacitor iOS/Android)
+│       ├── geoService.js       # Wrapper GPS + cálculo Haversine
+│       ├── cameraService.js    # Wrapper Câmara, flash/tocha e compressão de imagem
+│       ├── timerService.js     # Motor de desafios BeReal, agendamento 30%–75% e countdown 01:00
+│       ├── notificationService.js # Wrapper vibração/háptica, som e notificações locais
+│       └── offlineQueueService.js # Fila persistente em IndexedDB + reenvio automático online
 └── supabase/
     ├── setup_from_scratch.sql                  # Setup 1-clique completo para projeto Supabase novo
     └── migrations/
@@ -53,7 +59,8 @@ treximo/
         ├── 006_security_hardening.sql          # Reforço de RLS, RPCs seguras e isolamento de Storage
         ├── 007_group_polls.sql                 # Sondagens ao vivo no chat do grupo
         ├── 008_torch_shoes_splits.sql          # Destaque semanal, gestor de ténis e splits
-        └── 009_groups_roles_and_management.sql # Grupos, criação/entrada e permissões Criador/Admin
+        ├── 009_groups_roles_and_management.sql # Grupos, criação/entrada e permissões Criador/Admin
+        └── 010_bereal_telemetry_and_optional_body.sql # Telemetria BeReal no feed e altura/peso opcionais
 ```
 
 ## Setup Supabase

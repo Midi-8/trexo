@@ -1,7 +1,34 @@
-// Real FY Feed Controller (Supabase posts, post_likes, post_comments)
+// Real FY Feed Controller (Supabase posts, post_likes, post_comments + BeReal Telemetry Stamp + Offline Pending Cards)
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
+import { offlineQueueService } from './services/offlineQueueService.js';
+
+const LOCAL_POST_META_KEY = 'treximo_post_meta_v1';
+
+function readLocalPostMeta() {
+    try {
+        const raw = localStorage.getItem(LOCAL_POST_META_KEY);
+        return raw ? JSON.parse(raw) : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveLocalPostMeta(photoUrl, meta) {
+    if (!photoUrl) return;
+    try {
+        const current = readLocalPostMeta();
+        current[photoUrl] = meta;
+        const keys = Object.keys(current);
+        if (keys.length > 50) {
+            keys.slice(0, keys.length - 50).forEach((k) => delete current[k]);
+        }
+        localStorage.setItem(LOCAL_POST_META_KEY, JSON.stringify(current));
+    } catch {
+        // Ignore quota errors
+    }
+}
 
 function formatRelativeTime(isoDate) {
     const ts = new Date(isoDate).getTime();
@@ -14,6 +41,15 @@ function formatRelativeTime(isoDate) {
     if (diffHours < 24) return `Há ${diffHours}h`;
     const diffDays = Math.floor(diffHours / 24);
     return `Há ${diffDays}d`;
+}
+
+function formatLateLabel(lateBySec) {
+    const sec = Math.max(0, Math.round(Number(lateBySec) || 0));
+    if (sec <= 0) return 'Fora de tempo';
+    if (sec < 60) return `Fora de tempo (+${sec}s)`;
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `Fora de tempo (+${mins}m ${String(rem).padStart(2, '0')}s)`;
 }
 
 export function createFeedController({
@@ -90,6 +126,11 @@ export function createFeedController({
     }
 
     async function openComments(post, countEl) {
+        if (post.isPendingSync) {
+            showToast('A foto ainda está a aguardar sincronização.', 2400, 'light');
+            return;
+        }
+
         activeCommentPost = post;
         activeCommentCountEl = countEl;
 
@@ -159,9 +200,20 @@ export function createFeedController({
         });
     }
 
+    function enrichPostWithLocalMeta(post) {
+        const metaMap = readLocalPostMeta();
+        const fallback = metaMap[post.photo_url] || {};
+        return {
+            ...post,
+            challenge_prompt: post.challenge_prompt || fallback.challenge_prompt || '',
+            is_late: typeof post.is_late === 'boolean' ? post.is_late : Boolean(fallback.is_late),
+            late_by_sec: Number(post.late_by_sec ?? fallback.late_by_sec ?? 0) || 0
+        };
+    }
+
     function renderPosts(posts) {
         if (!feedScroller) return;
-        postsCache = posts || [];
+        postsCache = (posts || []).map(enrichPostWithLocalMeta);
         feedScroller.innerHTML = '';
 
         if (postsCache.length === 0) {
@@ -175,7 +227,7 @@ export function createFeedController({
             const desc = document.createElement('p');
             desc.className = 'feed-empty-text';
             desc.textContent =
-                'Ainda não há fotos publicadas. Tira a primeira no próximo treino.';
+                'Ainda não há fotos publicadas. Inicia uma corrida ou tira a primeira foto do grupo.';
 
             emptyWrap.append(title, desc);
             feedScroller.appendChild(emptyWrap);
@@ -217,13 +269,45 @@ export function createFeedController({
 
             clubInfo.append(avatar, clubText);
 
+            // Top-right authenticity / sync status badges
+            const statusStack = document.createElement('div');
+            statusStack.className = 'feed-status-stack';
+
+            if (post.isPendingSync) {
+                const syncBadge = document.createElement('span');
+                syncBadge.className = 'feed-status-pill is-pending';
+                syncBadge.textContent = 'Guardado para sincronizar';
+                statusStack.appendChild(syncBadge);
+            }
+
+            if (post.is_late) {
+                const lateBadge = document.createElement('span');
+                lateBadge.className = 'feed-status-pill is-late';
+                lateBadge.textContent = formatLateLabel(post.late_by_sec);
+                statusStack.appendChild(lateBadge);
+            }
+
+            // Telemetry & Challenge Stamp
             const stamp = document.createElement('div');
             stamp.className = 'feed-stamp';
+
+            if (post.challenge_prompt) {
+                const challengeEl = document.createElement('div');
+                challengeEl.className = 'feed-stamp-challenge';
+                challengeEl.textContent = post.challenge_prompt;
+                stamp.appendChild(challengeEl);
+            }
+
             const stampText = document.createElement('div');
             stampText.className = 'feed-stamp-text';
             const kmNum = Number(post.distance_km);
-            const kmText = Number.isFinite(kmNum) && kmNum > 0 ? `${kmNum.toFixed(1)} KM` : 'TREINO';
-            stampText.textContent = post.pace_label ? `${kmText} | ${post.pace_label}` : kmText;
+            const kmText =
+                Number.isFinite(kmNum) && kmNum > 0 ? `${kmNum.toFixed(2)} km` : 'TREINO';
+            const paceClean = String(post.pace_label || '').trim();
+            stampText.textContent =
+                paceClean && !paceClean.startsWith('--')
+                    ? `${kmText} · ${paceClean}`
+                    : kmText;
             stamp.appendChild(stampText);
 
             const reactions = document.createElement('div');
@@ -265,19 +349,29 @@ export function createFeedController({
             shareBtn.addEventListener('click', () => {
                 onOpenReveal({
                     photoUrl: post.photo_url,
-                    tagText: `TRÉXIMO • ${post.group_code || clubTitle}`,
-                    distanceText: kmText,
-                    paceText: post.pace_label ? `PACE MÉDIO: ${post.pace_label}` : ''
+                    tagText: post.challenge_prompt
+                        ? `${post.challenge_prompt.toUpperCase()} · ${post.group_code || clubTitle}`
+                        : `TRÉXIMO · ${post.group_code || clubTitle}`,
+                    distanceText: kmText.toUpperCase(),
+                    paceText: paceClean ? `PACE: ${paceClean.toUpperCase()}` : ''
                 });
             });
 
             reactions.append(likeBtn, commentBtn, shareBtn);
-            article.append(bgImg, gradient, clubInfo, stamp, reactions);
+            article.append(bgImg, gradient, clubInfo);
+            if (statusStack.childElementCount > 0) {
+                article.appendChild(statusStack);
+            }
+            article.append(stamp, reactions);
             feedScroller.appendChild(article);
         });
     }
 
     async function toggleLike(post, btnEl, iconEl, countEl) {
+        if (post.isPendingSync) {
+            showToast('Aguarda a sincronização da foto.', 2200, 'light');
+            return;
+        }
         const user = getCurrentUser();
         if (!user || !supabase) return;
 
@@ -322,25 +416,65 @@ export function createFeedController({
         }
     }
 
+    async function getPendingAsFeedCards() {
+        const queued = await offlineQueueService.getAll();
+        return queued.map((item) => ({
+            id: item.id,
+            group_code: item.groupCode,
+            author_name: item.authorName,
+            club_name: item.clubName || `Grupo ${item.groupCode}`,
+            photo_url: item.dataUrl || '',
+            distance_km: item.distanceKm || 0,
+            pace_label: item.paceLabel || '',
+            challenge_prompt: item.challengeShort || item.challengePrompt || '',
+            is_late: Boolean(item.isLate),
+            late_by_sec: Number(item.lateBySec) || 0,
+            likes_count: 0,
+            created_at: item.capturedAt || item.createdAt,
+            isPendingSync: true
+        }));
+    }
+
     async function load() {
+        const pendingCards = await getPendingAsFeedCards();
+
         if (!supabase) {
-            renderPosts([]);
+            renderPosts(pendingCards);
             return;
         }
 
         try {
-            const { data: posts, error } = await withTimeout(
+            const fullSelect =
+                'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, challenge_prompt, is_late, late_by_sec, captured_at, likes_count, created_at';
+            const legacySelect =
+                'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at';
+
+            let res = await withTimeout(
                 supabase
                     .from('posts')
-                    .select('id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at')
+                    .select(fullSelect)
                     .order('created_at', { ascending: false })
                     .limit(20),
                 REQUEST_TIMEOUT_MS,
                 'Timeout ao carregar o Feed.'
             );
 
+            // Fallback gracefully if migration 010 columns aren't created yet
+            if (res.error && /challenge_prompt|is_late|late_by_sec|captured_at/i.test(res.error.message || '')) {
+                res = await withTimeout(
+                    supabase
+                        .from('posts')
+                        .select(legacySelect)
+                        .order('created_at', { ascending: false })
+                        .limit(20),
+                    REQUEST_TIMEOUT_MS,
+                    'Timeout ao carregar o Feed.'
+                );
+            }
+
+            const { data: posts, error } = res;
             if (error || !Array.isArray(posts) || posts.length === 0) {
-                renderPosts([]);
+                renderPosts(pendingCards);
                 return;
             }
 
@@ -358,10 +492,7 @@ export function createFeedController({
                     .order('created_at', { ascending: true })
             ]);
 
-            if (
-                likesRes.status === 'fulfilled' &&
-                Array.isArray(likesRes.value?.data)
-            ) {
+            if (likesRes.status === 'fulfilled' && Array.isArray(likesRes.value?.data)) {
                 likedIds = new Set(likesRes.value.data.map((l) => l.post_id));
             } else {
                 likedIds = new Set();
@@ -379,45 +510,80 @@ export function createFeedController({
                 });
             }
 
-            renderPosts(posts);
+            renderPosts([...pendingCards, ...posts]);
         } catch (err) {
             console.error('Erro ao carregar o Feed:', err);
-            renderPosts([]);
+            renderPosts(pendingCards);
         }
     }
 
-    async function publishRoulettePost({ photoUrl, distanceKm = 5.0, paceLabel = '5:15/KM' }) {
+    async function publishRoulettePost({
+        photoUrl,
+        groupCode,
+        authorName,
+        distanceKm = 0,
+        paceLabel = '',
+        challengePrompt = '',
+        isLate = false,
+        lateBySec = 0,
+        capturedAt = null
+    }) {
         if (!photoUrl || !supabase) return;
-        const gCode = getActiveGroupCode();
-        const uName = getActiveUserName();
+        const gCode = groupCode || getActiveGroupCode();
+        const uName = authorName || getActiveUserName();
         const user = getCurrentUser();
 
-        try {
-            const { data, error } = await withTimeout(
-                supabase
-                    .from('posts')
-                    .insert([
-                        {
-                            group_code: gCode,
-                            author_id: user?.id || null,
-                            author_name: uName,
-                            club_name: `Grupo ${gCode}`,
-                            photo_url: photoUrl,
-                            distance_km: distanceKm,
-                            pace_label: paceLabel
-                        }
-                    ])
-                    .select('id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at')
-                    .single(),
+        // Persist telemetry metadata locally too so it renders even before migration 010
+        saveLocalPostMeta(photoUrl, {
+            challenge_prompt: challengePrompt,
+            is_late: Boolean(isLate),
+            late_by_sec: Number(lateBySec) || 0
+        });
+
+        const baseRow = {
+            group_code: gCode,
+            author_id: user?.id || null,
+            author_name: uName,
+            club_name: `Grupo ${gCode}`,
+            photo_url: photoUrl,
+            distance_km: Number(distanceKm) || 0,
+            pace_label: paceLabel || ''
+        };
+
+        const extendedRow = {
+            ...baseRow,
+            challenge_prompt: challengePrompt || null,
+            is_late: Boolean(isLate),
+            late_by_sec: Number(lateBySec) || 0,
+            captured_at: capturedAt || new Date().toISOString()
+        };
+
+        const fullSelect =
+            'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, challenge_prompt, is_late, late_by_sec, captured_at, likes_count, created_at';
+        const legacySelect =
+            'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at';
+
+        let res = await withTimeout(
+            supabase.from('posts').insert([extendedRow]).select(fullSelect).single(),
+            REQUEST_TIMEOUT_MS,
+            'Timeout ao publicar foto no Feed.'
+        );
+
+        if (res.error && /challenge_prompt|is_late|late_by_sec|captured_at/i.test(res.error.message || '')) {
+            res = await withTimeout(
+                supabase.from('posts').insert([baseRow]).select(legacySelect).single(),
                 REQUEST_TIMEOUT_MS,
                 'Timeout ao publicar foto no Feed.'
             );
+        }
 
-            if (!error && data) {
-                renderPosts([data, ...postsCache.filter((p) => p.id !== data.id)]);
-            }
-        } catch (err) {
-            console.error('Erro ao publicar foto no Feed:', err);
+        if (res.error) throw res.error;
+
+        if (res.data) {
+            const enriched = enrichPostWithLocalMeta(res.data);
+            const pendingCards = await getPendingAsFeedCards();
+            const existingPublished = postsCache.filter((p) => !p.isPendingSync && p.id !== enriched.id);
+            renderPosts([...pendingCards, enriched, ...existingPublished]);
         }
     }
 
