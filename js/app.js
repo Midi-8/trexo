@@ -55,7 +55,7 @@ function writeDemoCheckins(groupCode, list) {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function initApp() {
     const supabase = createSupabaseClient();
     const invitedGroup = captureInviteGroupCode();
 
@@ -89,6 +89,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const adminInviteBtn = document.getElementById('adminInviteBtn');
     const adminTriggerBtn = document.getElementById('adminTriggerBtn');
     const inviteNoticeBanner = document.getElementById('inviteNoticeBanner');
+    const homeInButton = document.getElementById('homeInButton');
+    const homePaceModal = document.getElementById('homePaceModal');
+    const homeModalOverlay = document.getElementById('homeModalOverlay');
+    const homePaceBtns = document.querySelectorAll('.home-pace-btn');
 
     // --- APP STATE ---
     let currentUser = null;
@@ -352,8 +356,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    const homeInButton = document.getElementById('homeInButton');
-
     function resetCheckInButton() {
         if (!homeInButton) return;
         homeInButton.textContent = 'IN';
@@ -418,71 +420,74 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Auto-enter Demo Mode if URL contains ?demo=1
+    // Auto-enter Demo Mode when ?demo=1 OR when no active Supabase session exists (unless ?login=1)
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('demo') === '1') {
+    const forceLoginScreen = urlParams.get('login') === '1';
+
+    if (urlParams.get('demo') === '1' || !supabase) {
         enterDemoMode();
     } else {
-        // Fast failsafe (3s) so splash never hangs if Supabase is paused/offline
+        // Fast failsafe (1.5s): if Supabase is paused/offline, open directly in Demo Mode
         setTimeout(() => {
             if (!authResolved && activeView === viewLoading) {
-                showView(viewOnboarding);
+                if (forceLoginScreen) showView(viewOnboarding);
+                else enterDemoMode();
             }
-        }, 3000);
+        }, 1500);
 
-        if (supabase) {
-            supabase.auth.onAuthStateChange(async (event, session) => {
-                if (demoMode) return;
-                authResolved = true;
+        supabase.auth.onAuthStateChange(async (event, session) => {
+            if (demoMode) return;
+            authResolved = true;
 
-                try {
-                    if (event === 'TOKEN_REFRESHED' && session) {
-                        currentUser = session.user;
-                        return;
-                    }
-
-                    if (!session) {
-                        currentUser = null;
-                        currentProfile = null;
-                        latestGroupPhotoUrl = '';
-                        supabase.removeAllChannels();
-                        localStorage.removeItem('userName');
-                        localStorage.removeItem('groupCode');
-                        resetCheckInButton();
-                        updateGroupUI(null);
-                        showView(viewOnboarding);
-                        return;
-                    }
-
+            try {
+                if (event === 'TOKEN_REFRESHED' && session) {
                     currentUser = session.user;
-                    const profile = await checkUserProfile(currentUser.id);
-
-                    if (!profile || !profile.height_cm || !profile.current_group_code) {
-                        currentProfile = profile;
-                        openProfileView({ editMode: false });
-                        return;
-                    }
-
-                    currentProfile = profile;
-                    clearPendingInviteGroup();
-                    localStorage.setItem('userName', profile.full_name || getActiveUserName());
-                    localStorage.setItem('groupCode', profile.current_group_code);
-
-                    updateGroupUI(profile);
-                    connectRouletteListener(profile.current_group_code, profile.full_name);
-                    syncCheckInStatus();
-                    homeDataController.load();
-                    feedController.load();
-                    showView(viewHome);
-                } catch (err) {
-                    console.error('Erro crítico no router de autenticação:', err);
-                    if (currentUser) openProfileView({ editMode: false });
-                    else showView(viewOnboarding);
+                    return;
                 }
-            });
-        } else {
-            showView(viewOnboarding);
-        }
+
+                if (!session) {
+                    currentUser = null;
+                    currentProfile = null;
+                    latestGroupPhotoUrl = '';
+                    supabase.removeAllChannels();
+                    localStorage.removeItem('userName');
+                    localStorage.removeItem('groupCode');
+                    resetCheckInButton();
+                    updateGroupUI(null);
+                    if (forceLoginScreen || event === 'SIGNED_OUT') {
+                        showView(viewOnboarding);
+                    } else {
+                        enterDemoMode();
+                    }
+                    return;
+                }
+
+                currentUser = session.user;
+                const profile = await checkUserProfile(currentUser.id);
+
+                if (!profile || !profile.height_cm || !profile.current_group_code) {
+                    currentProfile = profile;
+                    openProfileView({ editMode: false });
+                    return;
+                }
+
+                currentProfile = profile;
+                clearPendingInviteGroup();
+                localStorage.setItem('userName', profile.full_name || getActiveUserName());
+                localStorage.setItem('groupCode', profile.current_group_code);
+
+                updateGroupUI(profile);
+                connectRouletteListener(profile.current_group_code, profile.full_name);
+                syncCheckInStatus();
+                homeDataController.load();
+                feedController.load();
+                showView(viewHome);
+            } catch (err) {
+                console.error('Erro crítico no router de autenticação:', err);
+                if (currentUser) openProfileView({ editMode: false });
+                else enterDemoMode();
+            }
+        });
     }
 
     // --- SUPABASE REALTIME (ROLETA) ---
@@ -793,10 +798,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- HOME EVENT LOGIC ---
-    const homePaceModal = document.getElementById('homePaceModal');
-    const homeModalOverlay = document.getElementById('homeModalOverlay');
-    const homePaceBtns = document.querySelectorAll('.home-pace-btn');
-
     function openHomeModal() {
         if (!homeModalOverlay || !homePaceModal) return;
         homeModalOverlay.classList.add('is-open');
@@ -1047,4 +1048,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+} else {
+    initApp();
+}

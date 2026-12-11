@@ -136,13 +136,14 @@ select.onboarding-input option {
     background-color: rgba(202, 255, 51, 0.15);
 }
 
-.demo-link {
+.demo-outline-btn {
+    border-color: var(--accent-volt);
     color: var(--accent-volt);
-    opacity: 0.85;
+    font-weight: 800;
 }
 
-.demo-link:hover {
-    opacity: 1;
+.demo-outline-btn:active {
+    background-color: rgba(202, 255, 51, 0.14);
 }
 
 .onboarding-btn {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'treximo-shell-v2';
+const CACHE_NAME = 'treximo-shell-v3';
 const APP_SHELL = [
     './',
     './index.html',
