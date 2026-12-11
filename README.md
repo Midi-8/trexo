@@ -1,49 +1,59 @@
 # tréximo
 
-Aplicação web mobile-first instalável (PWA / SPA) para grupos de corrida sociais, construída com **Vite + Node.js** e **Supabase**, com autenticação, Home dinâmico, check-in por ritmo, painel do capitão em tempo real, roleta fotográfica sincronizada, Feed FY com likes e comentários persistidos, convites por link, tracker GPS e gerador de Stories 1080×1920.
+Aplicação web mobile-first instalável (PWA / SPA) para grupos de corrida sociais, construída com **Vite + Node.js** e **Supabase**, com autenticação, criação/entrada em grupos com papéis (**Criador**, **Admin**, **Corredor**), 3 páginas principais (`FY` · `INÍCIO` · `GRUPO`), check-in por ritmo, chat e sondagens em tempo real, meteorologia, gestão do grupo, roleta fotográfica, tracker GPS com áudio/GPX, gestor de ténis e Stories 1080×1920.
 
 ## Estrutura do Projeto
 
 ```text
 treximo/
 ├── index.html                  # Shell da SPA com todas as views
-├── package.json                # Scripts e dependências Node.js (Vite + Supabase)
+├── package.json                # Scripts e dependências Node.js (Vite, Supabase, QRCode)
 ├── vite.config.js              # Configuração do Vite (dev/preview na porta 8080, build em dist/)
 ├── .env.example                # Variáveis de ambiente opcionais do Supabase
 ├── public/
 │   ├── manifest.json           # Manifesto PWA instalável
 │   ├── sw.js                   # Service Worker (network-first para shell)
-│   └── assets/                 # Ícones PWA (SVG e PNG 192/512)
+│   └── assets/                 # Logo, favicons e ícones PWA
 ├── css/
-│   ├── global.css              # Tokens de design, temas Dark/Light, layout base, splash e toast
-│   ├── onboarding.css          # Login, registo, convites e criação/edição de perfil
-│   ├── grupo.css               # Ecrã Home dinâmico, streaks e modal de ritmo
+│   ├── global.css              # Tokens MIDI8 (Modo Claro default + Modo Escuro), layout e modais
+│   ├── onboarding.css          # Login, registo, perfil inicial e ecrã Entrar/Criar grupo
+│   ├── grupo.css               # Ecrã Início fixo (100dvh), distâncias, assíduos e dock inferior
+│   ├── group-hub.css           # Ecrã Grupo: Chat ao vivo, sondagens, corredores ao vivo e detalhes
 │   ├── camera.css              # Câmara da roleta com temporizador, flash e troca de lente
-│   ├── reveal.css              # Ecrã de revelação com reações, traçado GPS e partilha de Story
-│   ├── feed.css                # Feed vertical estilo FY + bottom-sheet de comentários
-│   ├── admin.css               # Painel do Capitão, editor de treino e calendário semanal
-│   ├── run.css                 # Cronómetro & GPS Run Tracker estilo NRC
-│   ├── leaderboard.css         # Ranking completo do grupo e conquistas/badges
-│   └── profile.css             # Perfil de atleta, avatares vetoriais, PRs, splits e histórico
+│   ├── reveal.css              # Ecrã de revelação com traçado GPS e partilha de Story
+│   ├── feed.css                # Feed vertical FY + comentários
+│   ├── admin.css               # Gestão do Grupo (abas Treino, Calendário e Corredores)
+│   ├── run.css                 # Cronómetro & GPS Run Tracker (áudio, wake lock, segurar p/ terminar)
+│   ├── leaderboard.css         # Ranking do grupo e conquistas
+│   └── profile.css             # Perfil, avatares/foto da galeria, recordes, ténis e histórico GPX
 ├── js/
-│   ├── app.js                  # Orquestrador principal
+│   ├── app.js                  # Orquestrador principal, router de auth, grupos e gestão
 │   ├── supabase.js             # Cliente Supabase (@supabase/supabase-js), timeouts e helpers de pace
-│   ├── ui.js                   # Toasts, vibração/áudio da roleta e registo do SW
-│   ├── groups.js               # Convites por link (?group=CODE) e gerador de código
-│   ├── home.js                 # Home dinâmico, calendário semanal e top-3 streaks
-│   ├── feed.js                 # Feed FY real (posts, likes e comentários)
-│   ├── camera.js               # Câmara com baralho de missões, galeria, flip e flash
+│   ├── ui.js                   # Toasts, alertas de roleta e registo do SW
+│   ├── groups.js               # Convites (?group=CODE), códigos e helpers de papéis
+│   ├── invite-modal.js         # Modal de convite com QR Code e cartão 9:16
+│   ├── home.js                 # Início dinâmico, calendário semanal, destaque e assíduos
+│   ├── group-hub.js            # Chat Realtime, sondagens, meteorologia e detalhes do grupo
+│   ├── weather.js              # Previsão meteorológica Open-Meteo e sugestão de equipamento
+│   ├── feed.js                 # Feed FY (posts, gostos e comentários)
+│   ├── camera.js               # Câmara com sugestões, galeria, flip e flash
 │   ├── reveal.js               # Ecrã Reveal e gerador de Story PNG (1080×1920)
-│   ├── run.js                  # Tracker de corrida GPS em tempo real
-│   ├── leaderboard.js          # Classificação do grupo e badges desbloqueáveis
-│   └── profile.js              # Perfil de atleta, avatares, PRs, splits, gráfico 7 dias e .ics
+│   ├── run.js                  # Tracker GPS, Coach de áudio PT, Wake Lock, splits e exportação GPX
+│   ├── live-run.js             # Presence/Broadcast Realtime ("Em corrida agora" + apoio ao vivo)
+│   ├── leaderboard.js          # Classificação do grupo e conquistas
+│   └── profile.js              # Perfil, avatares + upload de foto, recordes, ténis, gráfico e .ics
 └── supabase/
-    ├── setup_from_scratch.sql                  # Setup 1-clique para projeto Supabase novo
+    ├── setup_from_scratch.sql                  # Setup 1-clique completo para projeto Supabase novo
     └── migrations/
-        ├── 001_roles_sessions_rls.sql          # Roles de capitão, datas de treino e RLS
+        ├── 001_roles_sessions_rls.sql          # Papéis iniciais, datas de treino e RLS
         ├── 002_dynamic_home_feed_invites.sql   # Tabelas trainings, posts e post_likes
         ├── 003_comments_schedule_runs.sql      # Tabelas post_comments, group_schedule e runs
-        └── 004_profile_prs_avatars_routes.sql  # Avatares, PRs e traçado GPS nas corridas
+        ├── 004_profile_prs_avatars_routes.sql  # Avatares, PRs e traçado GPS nas corridas
+        ├── 005_group_chat_and_members.sql      # Chat ao vivo do grupo e listagem de membros
+        ├── 006_security_hardening.sql          # Reforço de RLS, RPCs seguras e isolamento de Storage
+        ├── 007_group_polls.sql                 # Sondagens ao vivo no chat do grupo
+        ├── 008_torch_shoes_splits.sql          # Destaque semanal, gestor de ténis e splits
+        └── 009_groups_roles_and_management.sql # Grupos, criação/entrada e permissões Criador/Admin
 ```
 
 ## Setup Supabase
