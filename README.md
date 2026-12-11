@@ -17,22 +17,27 @@ treximo/
 │   ├── grupo.css               # Ecrã Home dinâmico, streaks e modal de ritmo
 │   ├── camera.css              # Câmara da roleta com temporizador, flash e troca de lente
 │   ├── reveal.css              # Ecrã de revelação com reações e partilha de Story
-│   ├── feed.css                # Feed vertical estilo FY (scroll-snap)
-│   └── admin.css               # Painel do Capitão, editor de treino e roleta
+│   ├── feed.css                # Feed vertical estilo FY + bottom-sheet de comentários
+│   ├── admin.css               # Painel do Capitão, editor de treino e calendário semanal
+│   ├── run.css                 # Cronómetro & GPS Run Tracker estilo NRC
+│   └── leaderboard.css         # Ranking completo do grupo e conquistas/badges
 ├── js/
 │   ├── app.js                  # Orquestrador principal + Modo Demo
 │   ├── supabase.js             # Cliente Supabase, timeouts e helpers de pace
 │   ├── ui.js                   # Toasts, vibração/áudio da roleta e registo do SW
 │   ├── groups.js               # Convites por link (?group=CODE) e gerador de código
-│   ├── home.js                 # Home dinâmico (trainings, KM, meta e top-3 streaks)
-│   ├── feed.js                 # Feed FY real (posts + post_likes persistidos)
-│   ├── camera.js               # Controlo de câmara, flip, flash, compressão e upload
-│   └── reveal.js               # Ecrã Reveal e gerador de Story PNG (1080×1920)
+│   ├── home.js                 # Home dinâmico, calendário semanal e top-3 streaks
+│   ├── feed.js                 # Feed FY real (posts, likes e comentários)
+│   ├── camera.js               # Câmara com baralho de missões, galeria, flip e flash
+│   ├── reveal.js               # Ecrã Reveal e gerador de Story PNG (1080×1920)
+│   ├── run.js                  # Tracker de corrida GPS em tempo real
+│   └── leaderboard.js          # Classificação do grupo e badges desbloqueáveis
 └── supabase/
     ├── setup_from_scratch.sql                  # Setup 1-clique para projeto Supabase novo
     └── migrations/
         ├── 001_roles_sessions_rls.sql          # Roles de capitão, datas de treino e RLS
-        └── 002_dynamic_home_feed_invites.sql   # Tabelas trainings, posts e post_likes
+        ├── 002_dynamic_home_feed_invites.sql   # Tabelas trainings, posts e post_likes
+        └── 003_comments_schedule_runs.sql      # Tabelas post_comments, group_schedule e runs
 ```
 
 ## Funcionalidades

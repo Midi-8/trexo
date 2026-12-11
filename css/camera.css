@@ -152,14 +152,43 @@
 }
 
 .cam-mission-overlay {
-    background-color: rgba(10, 10, 10, 0.68);
+    background-color: rgba(10, 10, 10, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.12);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-radius: 18px;
-    padding: 14px 20px;
+    padding: 14px 18px;
     text-align: center;
     max-width: 88%;
+    pointer-events: auto;
+}
+
+.cam-mission-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.cam-shuffle-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-main);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.15s;
+}
+
+.cam-shuffle-btn:active {
+    transform: scale(0.9);
+    background: var(--accent-volt);
+    color: #0A0A0A;
 }
 
 .cam-mission-title {

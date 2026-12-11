@@ -1,7 +1,19 @@
-// Camera & Roulette Photo Capture Controller (Supabase + Demo fallback)
+// Camera & Roulette Photo Capture Controller (Dynamic Missions + Gallery Upload + Demo)
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
+import { incrementPhotosTakenCount } from './leaderboard.js';
+
+const MISSION_DECK = [
+    'Apanha pelo menos 3 pessoas com os pés no ar.',
+    'Selfie de grupo com todos a apontar para o céu.',
+    'Todos os ténis do grupo em círculo no chão.',
+    'Foto em movimento com o grupo a sprintar.',
+    'Mostra o relógio de corrida de 3 atletas lado a lado.',
+    'Enquadra a vista mais épica do percurso com o grupo.',
+    'Foto de celebração com todos a fazer sinal de vitória.',
+    'Retrato do grupo inteiro antes do alongamento final.'
+];
 
 function createFallbackPhotoDataUrl(groupCode, userName) {
     const canvas = document.createElement('canvas');
@@ -27,9 +39,36 @@ function createFallbackPhotoDataUrl(groupCode, userName) {
 
     ctx.fillStyle = '#888888';
     ctx.font = '600 34px Inter, sans-serif';
-    ctx.fillText(`Capturada por ${userName} (Modo Demo)`, 540, 1040);
+    ctx.fillText(`Capturada por ${userName}`, 540, 1040);
 
     return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+function fileToCompressedBlob(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Falha ao ler ficheiro.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Formato de imagem inválido.'));
+            img.onload = () => {
+                const maxSide = 1440;
+                const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+                canvas.toBlob(
+                    (blob) => resolve({ blob, dataUrl }),
+                    'image/jpeg',
+                    0.84
+                );
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
 }
 
 export function createCameraController({
@@ -37,15 +76,20 @@ export function createCameraController({
     isDemoMode,
     getActiveGroupCode,
     getActiveUserName,
+    getCustomMission,
     onClose,
     onUploadSuccess
 }) {
     const camVideoFeed = document.getElementById('camVideoFeed');
     const camCanvas = document.getElementById('camCanvas');
     const camCountdownEl = document.getElementById('camCountdown');
+    const camMissionTextEl = document.getElementById('camMissionText');
+    const camShuffleMissionBtn = document.getElementById('camShuffleMissionBtn');
     const camShutterBtn = document.getElementById('camShutterBtn');
     const camFlashBtn = document.getElementById('camFlashBtn');
     const camFlipBtn = document.getElementById('camFlipBtn');
+    const camGalleryBtn = document.getElementById('camGalleryBtn');
+    const camGalleryInput = document.getElementById('camGalleryInput');
     const camCloseBtn = document.getElementById('camCloseBtn');
     const camFlashOverlay = document.getElementById('camFlashOverlay');
     const camLoadingOverlay = document.getElementById('camLoadingOverlay');
@@ -55,6 +99,21 @@ export function createCameraController({
     let currentFacingMode = 'environment';
     let isTorchOn = false;
     let isCapturing = false;
+    let currentMissionIdx = 0;
+
+    function pickMission({ forceRandom = false } = {}) {
+        const custom = !forceRandom && typeof getCustomMission === 'function' ? getCustomMission() : '';
+        if (custom) {
+            if (camMissionTextEl) camMissionTextEl.textContent = custom;
+            return;
+        }
+        let nextIdx = Math.floor(Math.random() * MISSION_DECK.length);
+        if (nextIdx === currentMissionIdx && MISSION_DECK.length > 1) {
+            nextIdx = (nextIdx + 1) % MISSION_DECK.length;
+        }
+        currentMissionIdx = nextIdx;
+        if (camMissionTextEl) camMissionTextEl.textContent = MISSION_DECK[currentMissionIdx];
+    }
 
     function stopFeed() {
         if (cameraStream) {
@@ -88,7 +147,7 @@ export function createCameraController({
         stopFeed();
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            showToast('Este browser não suporta acesso à câmara.', 3500, 'error');
+            showToast('Sem acesso à câmara — podes usar o botão de Galeria.', 3500, 'light');
             return;
         }
 
@@ -103,9 +162,9 @@ export function createCameraController({
         } catch (err) {
             console.error('Erro ao aceder à câmara:', err);
             const msg = isDemoMode()
-                ? 'Sem câmara disponível — o obturador gera uma foto de demonstração.'
-                : 'Permissão de câmara negada ou dispositivo indisponível.';
-            showToast(msg, 3500, isDemoMode() ? 'light' : 'error');
+                ? 'Sem câmara — usa a Galeria ou o obturador para foto demo.'
+                : 'Câmara indisponível — usa o botão de Galeria em baixo.';
+            showToast(msg, 3500, 'light');
         }
     }
 
@@ -124,18 +183,69 @@ export function createCameraController({
                 if (camCountdownEl) {
                     const s = String(timeLeft).padStart(2, '0');
                     camCountdownEl.textContent = `00:${s}`;
-                    if (timeLeft <= 10) camCountdownEl.style.color = '#FF3333';
+                    if (timeLeft <= 10) camCountdownEl.style.color = '#FF453A';
                 }
             } else {
                 stopCountdown();
-                showToast('Tempo esgotado! Ainda podes tirar a foto.', 3500, 'light');
+                showToast('Tempo esgotado! Ainda podes enviar a foto.', 3500, 'light');
             }
         }, 1000);
     }
 
+    async function uploadAndBroadcast({ blob, dataUrl }) {
+        const gCode = getActiveGroupCode();
+        const uName = getActiveUserName();
+
+        stopFeed();
+        stopCountdown();
+        incrementPhotosTakenCount();
+
+        if (isDemoMode()) {
+            onUploadSuccess(dataUrl);
+            return;
+        }
+
+        const fileName = `${gCode}_${Date.now()}.jpg`;
+
+        const { error: uploadError } = await withTimeout(
+            supabase.storage
+                .from('treximo-photos')
+                .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true }),
+            15000,
+            'Timeout ao enviar a foto.'
+        );
+        if (uploadError) throw uploadError;
+
+        const { data: publicUrlData } = supabase.storage
+            .from('treximo-photos')
+            .getPublicUrl(fileName);
+        const publicUrl = publicUrlData.publicUrl;
+
+        const { error: dbError } = await withTimeout(
+            supabase
+                .from('roulette_spins')
+                .upsert(
+                    { group_code: gCode, chosen_name: uName, photo_url: publicUrl },
+                    { onConflict: 'group_code' }
+                ),
+            REQUEST_TIMEOUT_MS,
+            'Timeout ao atualizar a roleta.'
+        );
+        if (dbError) throw dbError;
+
+        onUploadSuccess(publicUrl);
+    }
+
     function open() {
+        pickMission({ forceRandom: false });
         startFeed(currentFacingMode);
         startCountdown(60);
+    }
+
+    if (camShuffleMissionBtn) {
+        camShuffleMissionBtn.addEventListener('click', () => {
+            pickMission({ forceRandom: true });
+        });
     }
 
     if (camFlipBtn) {
@@ -175,6 +285,36 @@ export function createCameraController({
         });
     }
 
+    if (camGalleryBtn && camGalleryInput) {
+        camGalleryBtn.addEventListener('click', () => {
+            if (isCapturing) return;
+            camGalleryInput.value = '';
+            camGalleryInput.click();
+        });
+
+        camGalleryInput.addEventListener('change', async () => {
+            const file = camGalleryInput.files?.[0];
+            if (!file || isCapturing) return;
+
+            isCapturing = true;
+            if (camShutterBtn) camShutterBtn.disabled = true;
+            if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
+
+            try {
+                const { blob, dataUrl } = await fileToCompressedBlob(file);
+                if (!blob) throw new Error('Falha ao processar a foto da galeria.');
+                await uploadAndBroadcast({ blob, dataUrl });
+            } catch (err) {
+                console.error('Erro no upload da galeria:', err);
+                if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
+                showToast(`Erro ao carregar foto: ${err.message}`, 3500, 'error');
+            } finally {
+                isCapturing = false;
+                if (camShutterBtn) camShutterBtn.disabled = false;
+            }
+        });
+    }
+
     if (camCloseBtn) {
         camCloseBtn.addEventListener('click', () => {
             if (isCapturing) return;
@@ -208,7 +348,6 @@ export function createCameraController({
                     const hasVideoFrame =
                         camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
 
-                    // Demo mode works locally with webcam OR generated demo card
                     if (isDemoMode()) {
                         let photoDataUrl;
                         if (hasVideoFrame && camCanvas) {
@@ -221,61 +360,27 @@ export function createCameraController({
                         } else {
                             photoDataUrl = createFallbackPhotoDataUrl(gCode, uName);
                         }
-                        stopFeed();
-                        onUploadSuccess(photoDataUrl);
+                        await uploadAndBroadcast({ blob: null, dataUrl: photoDataUrl });
                         return;
                     }
 
-                    if (!camVideoFeed || !camCanvas) {
-                        throw new Error('Elementos de câmara indisponíveis.');
-                    }
-                    if (!hasVideoFrame) {
-                        throw new Error('A câmara ainda não está pronta. Verifica as permissões.');
+                    if (!camVideoFeed || !camCanvas || !hasVideoFrame) {
+                        throw new Error('Câmara indisponível — usa o botão de Galeria.');
                     }
 
                     camCanvas.width = camVideoFeed.videoWidth;
                     camCanvas.height = camVideoFeed.videoHeight;
-                    const ctx = camCanvas.getContext('2d');
-                    ctx.drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
+                    camCanvas.getContext('2d').drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
 
                     const imageBlob = await new Promise((resolve) =>
                         camCanvas.toBlob(resolve, 'image/jpeg', 0.82)
                     );
-                    if (!imageBlob) {
-                        throw new Error('Falha ao comprimir a imagem.');
-                    }
+                    if (!imageBlob) throw new Error('Falha ao comprimir a imagem.');
 
-                    stopFeed();
-
-                    const fileName = `${gCode}_${Date.now()}.jpg`;
-
-                    const { error: uploadError } = await withTimeout(
-                        supabase.storage
-                            .from('treximo-photos')
-                            .upload(fileName, imageBlob, { contentType: 'image/jpeg', upsert: true }),
-                        15000,
-                        'Timeout ao enviar a foto.'
-                    );
-                    if (uploadError) throw uploadError;
-
-                    const { data: publicUrlData } = supabase.storage
-                        .from('treximo-photos')
-                        .getPublicUrl(fileName);
-                    const publicUrl = publicUrlData.publicUrl;
-
-                    const { error: dbError } = await withTimeout(
-                        supabase
-                            .from('roulette_spins')
-                            .upsert(
-                                { group_code: gCode, chosen_name: uName, photo_url: publicUrl },
-                                { onConflict: 'group_code' }
-                            ),
-                        REQUEST_TIMEOUT_MS,
-                        'Timeout ao atualizar a roleta.'
-                    );
-                    if (dbError) throw dbError;
-
-                    onUploadSuccess(publicUrl);
+                    await uploadAndBroadcast({
+                        blob: imageBlob,
+                        dataUrl: camCanvas.toDataURL('image/jpeg', 0.82)
+                    });
                 } catch (err) {
                     console.error('Erro na captura/upload da câmara:', err);
                     if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');

@@ -1,17 +1,43 @@
-// Dynamic Home & Captain Training Editor Controller
+// Dynamic Home, Weekly Training Calendar & Captain Editor Controller
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
 
 const LOCAL_TRAINING_PREFIX = 'treximo_training_';
+const LOCAL_SCHEDULE_PREFIX = 'treximo_schedule_';
 
 const DEFAULT_TRAINING = {
     title: 'TREINO DE TERÇA',
     schedule_time: '19:30',
     location: 'Parque Eduardo VII',
     monthly_km: 1240,
-    monthly_goal_km: 1500
+    monthly_goal_km: 1500,
+    mission_text: ''
 };
+
+const DEFAULT_SCHEDULE = [
+    {
+        id: 'sch-ter',
+        day_short: 'TER',
+        title: 'TREINO DE TERÇA',
+        schedule_time: '19:30',
+        location: 'Parque Eduardo VII'
+    },
+    {
+        id: 'sch-qui',
+        day_short: 'QUI',
+        title: 'SÉRIES DE QUINTA',
+        schedule_time: '19:30',
+        location: 'Estádio Universitário'
+    },
+    {
+        id: 'sch-dom',
+        day_short: 'DOM',
+        title: 'LONGO DE DOMINGO',
+        schedule_time: '09:00',
+        location: 'Torre de Belém'
+    }
+];
 
 function getInitials(name) {
     const parts = String(name || 'AT')
@@ -36,7 +62,25 @@ function writeLocalTraining(groupCode, training) {
     try {
         localStorage.setItem(`${LOCAL_TRAINING_PREFIX}${groupCode}`, JSON.stringify(training));
     } catch {
-        // Ignore storage quota issues
+        // Ignore
+    }
+}
+
+function readLocalSchedule(groupCode) {
+    try {
+        const raw = localStorage.getItem(`${LOCAL_SCHEDULE_PREFIX}${groupCode}`);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...DEFAULT_SCHEDULE];
+    } catch {
+        return [...DEFAULT_SCHEDULE];
+    }
+}
+
+function writeLocalSchedule(groupCode, schedule) {
+    try {
+        localStorage.setItem(`${LOCAL_SCHEDULE_PREFIX}${groupCode}`, JSON.stringify(schedule));
+    } catch {
+        // Ignore
     }
 }
 
@@ -53,6 +97,7 @@ export function createHomeDataController({
     const homeMonthlyGoal = document.getElementById('homeMonthlyGoal');
     const homeProgressFill = document.getElementById('homeProgressFill');
     const homeStreakRow = document.getElementById('homeStreakRow');
+    const homeScheduleStrip = document.getElementById('homeScheduleStrip');
 
     // Admin overview & training editor inputs
     const adminCardTitle = document.getElementById('adminCardTitle');
@@ -62,9 +107,20 @@ export function createHomeDataController({
     const inputLocation = document.getElementById('trainingLocationInput');
     const inputMonthlyKm = document.getElementById('trainingMonthlyKmInput');
     const inputGoalKm = document.getElementById('trainingGoalKmInput');
+    const inputMission = document.getElementById('trainingMissionInput');
     const saveTrainingBtn = document.getElementById('saveTrainingBtn');
 
+    // Admin weekly schedule creator
+    const addScheduleForm = document.getElementById('adminAddScheduleForm');
+    const schedDaySelect = document.getElementById('schedDaySelect');
+    const schedTimeInput = document.getElementById('schedTimeInput');
+    const schedTitleInput = document.getElementById('schedTitleInput');
+    const schedLocInput = document.getElementById('schedLocInput');
+    const adminScheduleList = document.getElementById('adminScheduleList');
+
     let currentTraining = { ...DEFAULT_TRAINING };
+    let currentSchedule = [...DEFAULT_SCHEDULE];
+    let selectedScheduleId = currentSchedule[0]?.id || null;
 
     function renderTraining(training) {
         currentTraining = { ...DEFAULT_TRAINING, ...(training || {}) };
@@ -74,13 +130,13 @@ export function createHomeDataController({
 
         if (homeHeroTitle) homeHeroTitle.textContent = currentTraining.title;
         if (homeHeroSubtitle) {
-            homeHeroSubtitle.textContent = `${currentTraining.schedule_time} • ${currentTraining.location}`;
+            homeHeroSubtitle.textContent = `${currentTraining.schedule_time} · ${currentTraining.location}`;
         }
         if (homeMonthlyKm) {
-            homeMonthlyKm.textContent = `${km.toLocaleString('pt-PT')} KM`;
+            homeMonthlyKm.textContent = `${km.toLocaleString('pt-PT', { maximumFractionDigits: 1 })} KM`;
         }
         if (homeMonthlyGoal) {
-            homeMonthlyGoal.textContent = `META: ${goal.toLocaleString('pt-PT')} KM (${pct}%)`;
+            homeMonthlyGoal.textContent = `META ${goal.toLocaleString('pt-PT')} KM (${pct}%)`;
         }
         if (homeProgressFill) {
             homeProgressFill.style.width = `${pct}%`;
@@ -89,18 +145,153 @@ export function createHomeDataController({
             adminCardTitle.textContent = currentTraining.title;
         }
 
-        // Sync Captain editor form fields
         if (inputTitle) inputTitle.value = currentTraining.title;
         if (inputTime) inputTime.value = currentTraining.schedule_time;
         if (inputLocation) inputLocation.value = currentTraining.location;
         if (inputMonthlyKm) inputMonthlyKm.value = String(km);
         if (inputGoalKm) inputGoalKm.value = String(goal);
+        if (inputMission) inputMission.value = currentTraining.mission_text || '';
+    }
+
+    function renderScheduleStrip() {
+        if (homeScheduleStrip) {
+            homeScheduleStrip.innerHTML = '';
+            currentSchedule.forEach((slot) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `schedule-pill${slot.id === selectedScheduleId ? ' is-active' : ''}`;
+
+                const day = document.createElement('span');
+                day.className = 'schedule-pill-day';
+                day.textContent = slot.day_short;
+
+                const time = document.createElement('span');
+                time.className = 'schedule-pill-time';
+                time.textContent = slot.schedule_time;
+
+                btn.append(day, time);
+                btn.addEventListener('click', () => {
+                    selectedScheduleId = slot.id;
+                    renderTraining({
+                        ...currentTraining,
+                        title: slot.title,
+                        schedule_time: slot.schedule_time,
+                        location: slot.location
+                    });
+                    renderScheduleStrip();
+                });
+                homeScheduleStrip.appendChild(btn);
+            });
+        }
+
+        if (adminScheduleList) {
+            adminScheduleList.innerHTML = '';
+            currentSchedule.forEach((slot) => {
+                const row = document.createElement('div');
+                row.className = 'admin-sched-row';
+
+                const meta = document.createElement('div');
+                meta.className = 'admin-sched-meta';
+                meta.textContent = `${slot.day_short} ${slot.schedule_time} · ${slot.title} (${slot.location})`;
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'admin-sched-del';
+                delBtn.setAttribute('aria-label', 'Remover treino');
+                delBtn.textContent = '✕';
+                delBtn.addEventListener('click', () => removeScheduleItem(slot.id));
+
+                row.append(meta, delBtn);
+                adminScheduleList.appendChild(row);
+            });
+        }
+    }
+
+    async function removeScheduleItem(slotId) {
+        if (currentSchedule.length <= 1) {
+            showToast('Mantém pelo menos 1 treino no calendário.', 2500, 'error');
+            return;
+        }
+        const gCode = getActiveGroupCode();
+        currentSchedule = currentSchedule.filter((s) => s.id !== slotId);
+        if (selectedScheduleId === slotId) {
+            selectedScheduleId = currentSchedule[0]?.id || null;
+        }
+        writeLocalSchedule(gCode, currentSchedule);
+        renderScheduleStrip();
+
+        if (!isDemoMode() && supabase && !String(slotId).startsWith('sch-')) {
+            try {
+                await supabase.from('group_schedule').delete().eq('id', slotId);
+            } catch (err) {
+                console.warn('Erro ao remover slot do calendário:', err);
+            }
+        }
+        showToast('Treino removido do calendário.', 2200, 'light');
+    }
+
+    if (addScheduleForm) {
+        addScheduleForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const gCode = getActiveGroupCode();
+            const dayShort = String(schedDaySelect?.value || 'TER').toUpperCase();
+            const time = String(schedTimeInput?.value || '').trim();
+            const title = String(schedTitleInput?.value || '').trim().toUpperCase();
+            const location = String(schedLocInput?.value || '').trim();
+
+            if (!time || !title || !location) {
+                showToast('Preenche hora, título e local do treino.', 2800, 'error');
+                return;
+            }
+
+            const newSlot = {
+                id: `sch-${Date.now()}`,
+                group_code: gCode,
+                day_short: dayShort,
+                title,
+                schedule_time: time,
+                location,
+                sort_order: currentSchedule.length
+            };
+
+            if (!isDemoMode() && supabase) {
+                try {
+                    const { data, error } = await supabase
+                        .from('group_schedule')
+                        .insert([
+                            {
+                                group_code: gCode,
+                                day_short: dayShort,
+                                title,
+                                schedule_time: time,
+                                location,
+                                sort_order: currentSchedule.length
+                            }
+                        ])
+                        .select('*')
+                        .single();
+
+                    if (!error && data) newSlot.id = data.id;
+                } catch (err) {
+                    console.warn('Calendário guardado localmente:', err);
+                }
+            }
+
+            currentSchedule = [...currentSchedule, newSlot];
+            selectedScheduleId = newSlot.id;
+            writeLocalSchedule(gCode, currentSchedule);
+            renderTraining({ ...currentTraining, title, schedule_time: time, location });
+            renderScheduleStrip();
+
+            if (schedTitleInput) schedTitleInput.value = '';
+            if (schedLocInput) schedLocInput.value = '';
+            showToast(`Adicionado ao calendário: ${dayShort} ${time}`, 2500, 'volt');
+        });
     }
 
     function renderStreaks(checkinsList) {
         if (!homeStreakRow) return;
 
-        // Aggregate check-ins by athlete name to rank top 3
         const countsMap = new Map();
         (checkinsList || []).forEach((row) => {
             const name = String(row.name || 'Atleta').trim() || 'Atleta';
@@ -120,9 +311,7 @@ export function createHomeDataController({
             ];
         }
 
-        // Put #1 leader in the center podium slot when we have 3 athletes
-        const podium =
-            ranked.length === 3 ? [ranked[1], ranked[0], ranked[2]] : ranked;
+        const podium = ranked.length === 3 ? [ranked[1], ranked[0], ranked[2]] : ranked;
         const leaderName = ranked[0]?.name;
 
         homeStreakRow.innerHTML = '';
@@ -157,21 +346,62 @@ export function createHomeDataController({
         });
     }
 
+    async function addMonthlyKm(deltaKm) {
+        const added = Number(deltaKm);
+        if (!Number.isFinite(added) || added <= 0) return;
+
+        const gCode = getActiveGroupCode();
+        const nextKm = Number(((Number(currentTraining.monthly_km) || 0) + added).toFixed(1));
+        const updated = { ...currentTraining, group_code: gCode, monthly_km: nextKm };
+
+        writeLocalTraining(gCode, updated);
+        renderTraining(updated);
+
+        if (!isDemoMode() && supabase) {
+            try {
+                await supabase
+                    .from('trainings')
+                    .upsert(
+                        {
+                            group_code: gCode,
+                            title: updated.title,
+                            schedule_time: updated.schedule_time,
+                            location: updated.location,
+                            monthly_km: nextKm,
+                            monthly_goal_km: updated.monthly_goal_km,
+                            mission_text: updated.mission_text || null,
+                            updated_at: new Date().toISOString()
+                        },
+                        { onConflict: 'group_code' }
+                    );
+            } catch (err) {
+                console.warn('KM atualizados localmente:', err);
+            }
+        }
+    }
+
     async function load() {
         const gCode = getActiveGroupCode();
         if (!gCode || gCode === 'NO_GROUP') {
             renderTraining(DEFAULT_TRAINING);
+            currentSchedule = [...DEFAULT_SCHEDULE];
+            selectedScheduleId = currentSchedule[0]?.id || null;
+            renderScheduleStrip();
             renderStreaks([]);
             return;
         }
 
         if (isDemoMode()) {
             renderTraining(readLocalTraining(gCode));
+            currentSchedule = readLocalSchedule(gCode);
+            if (!currentSchedule.some((s) => s.id === selectedScheduleId)) {
+                selectedScheduleId = currentSchedule[0]?.id || null;
+            }
+            renderScheduleStrip();
             renderStreaks(getDemoCheckins(gCode));
             return;
         }
 
-        // Load training from Supabase (fallback gracefully if table doesn't exist yet)
         try {
             const { data, error } = await withTimeout(
                 supabase.from('trainings').select('*').eq('group_code', gCode).single(),
@@ -189,7 +419,28 @@ export function createHomeDataController({
             renderTraining(readLocalTraining(gCode));
         }
 
-        // Load real streaks from checkins
+        try {
+            const { data, error } = await supabase
+                .from('group_schedule')
+                .select('*')
+                .eq('group_code', gCode)
+                .order('sort_order', { ascending: true });
+
+            if (!error && Array.isArray(data) && data.length > 0) {
+                currentSchedule = data;
+                writeLocalSchedule(gCode, data);
+            } else {
+                currentSchedule = readLocalSchedule(gCode);
+            }
+        } catch {
+            currentSchedule = readLocalSchedule(gCode);
+        }
+
+        if (!currentSchedule.some((s) => s.id === selectedScheduleId)) {
+            selectedScheduleId = currentSchedule[0]?.id || null;
+        }
+        renderScheduleStrip();
+
         try {
             const { data, error } = await supabase
                 .from('checkins')
@@ -218,6 +469,7 @@ export function createHomeDataController({
             const location = String(inputLocation?.value || '').trim();
             const monthlyKm = Number(inputMonthlyKm?.value);
             const monthlyGoalKm = Number(inputGoalKm?.value);
+            const missionText = String(inputMission?.value || '').trim();
 
             if (!title || !scheduleTime || !location) {
                 showToast('Preenche título, hora e local do treino.', 3000, 'error');
@@ -234,7 +486,8 @@ export function createHomeDataController({
                 schedule_time: scheduleTime,
                 location,
                 monthly_km: monthlyKm,
-                monthly_goal_km: monthlyGoalKm
+                monthly_goal_km: monthlyGoalKm,
+                mission_text: missionText
             };
 
             if (saveTrainingBtn) {
@@ -246,7 +499,7 @@ export function createHomeDataController({
                 writeLocalTraining(gCode, payload);
                 renderTraining(payload);
 
-                if (!isDemoMode()) {
+                if (!isDemoMode() && supabase) {
                     const user = getCurrentUser();
                     const { error } = await withTimeout(
                         supabase.from('trainings').upsert(
@@ -262,8 +515,8 @@ export function createHomeDataController({
                     );
 
                     if (error) {
-                        console.warn('Tabela trainings indisponível (guardado localmente):', error.message);
-                        showToast('Treino atualizado localmente (corre a migração SQL 002 para sincronizar).', 4000, 'light');
+                        console.warn('Treino guardado localmente:', error.message);
+                        showToast('Treino atualizado localmente.', 3000, 'light');
                         return;
                     }
                 }
@@ -275,7 +528,7 @@ export function createHomeDataController({
             } finally {
                 if (saveTrainingBtn) {
                     saveTrainingBtn.disabled = false;
-                    saveTrainingBtn.textContent = 'GUARDAR TREINO';
+                    saveTrainingBtn.textContent = 'Guardar Treino';
                 }
             }
         });
@@ -284,6 +537,8 @@ export function createHomeDataController({
     return {
         load,
         renderStreaks,
-        getCurrentTraining: () => currentTraining
+        addMonthlyKm,
+        getCurrentTraining: () => currentTraining,
+        getCustomMission: () => currentTraining?.mission_text || ''
     };
 }

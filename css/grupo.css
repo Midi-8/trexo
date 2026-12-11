@@ -109,6 +109,89 @@
     font-weight: 500;
 }
 
+.home-schedule-strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-top: 6px;
+    scrollbar-width: none;
+}
+
+.home-schedule-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.schedule-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-family: var(--font-ui);
+    transition: border-color 0.2s, background-color 0.2s;
+}
+
+.schedule-pill.is-active {
+    background-color: var(--accent-volt-dim);
+    border-color: rgba(202, 255, 51, 0.45);
+}
+
+.schedule-pill-day {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--text-main);
+}
+
+.schedule-pill.is-active .schedule-pill-day {
+    color: var(--accent-volt);
+}
+
+.schedule-pill-time {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.metric-run-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background-color: var(--accent-volt);
+    color: #0A0A0A;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-family: var(--font-ui);
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: transform 0.15s, opacity 0.2s;
+}
+
+.metric-run-btn:active {
+    transform: scale(0.94);
+}
+
+.section-link-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent-volt);
+    font-family: var(--font-ui);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    padding: 2px 0;
+}
+
 /* Telemetry Card (NRC Signature) */
 .home-metric-card {
     background-color: var(--bg-card);

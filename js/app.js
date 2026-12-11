@@ -24,6 +24,8 @@ import { createHomeDataController } from './home.js';
 import { createFeedController } from './feed.js';
 import { createCameraController } from './camera.js';
 import { createRevealController } from './reveal.js';
+import { createRunTrackerController } from './run.js';
+import { createLeaderboardController } from './leaderboard.js';
 
 registerServiceWorker();
 
@@ -69,6 +71,8 @@ function initApp() {
     const viewReveal = document.getElementById('view-reveal');
     const viewFeed = document.getElementById('view-feed');
     const viewAdmin = document.getElementById('view-admin');
+    const viewRun = document.getElementById('view-run');
+    const viewLeaderboard = document.getElementById('view-leaderboard');
 
     const allViews = [
         viewLoading,
@@ -79,7 +83,9 @@ function initApp() {
         viewReward,
         viewReveal,
         viewFeed,
-        viewAdmin
+        viewAdmin,
+        viewRun,
+        viewLeaderboard
     ].filter(Boolean);
 
     const devTriggerBtn = document.getElementById('devTriggerAlarm');
@@ -89,6 +95,8 @@ function initApp() {
     const adminInviteBtn = document.getElementById('adminInviteBtn');
     const adminTriggerBtn = document.getElementById('adminTriggerBtn');
     const homeCameraBtn = document.getElementById('homeCameraBtn');
+    const homeRunBtn = document.getElementById('homeRunBtn');
+    const openLeaderboardBtn = document.getElementById('openLeaderboardBtn');
     const inviteNoticeBanner = document.getElementById('inviteNoticeBanner');
     const homeInButton = document.getElementById('homeInButton');
     const homePaceModal = document.getElementById('homePaceModal');
@@ -159,6 +167,7 @@ function initApp() {
         isDemoMode,
         getActiveGroupCode,
         getActiveUserName,
+        getCustomMission: () => homeDataController.getCustomMission(),
         onClose: () => showView(viewHome),
         onUploadSuccess: async (publicUrl) => {
             const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
@@ -171,6 +180,34 @@ function initApp() {
         }
     });
 
+    const runTrackerController = createRunTrackerController({
+        supabase,
+        isDemoMode,
+        getCurrentUser: () => currentUser,
+        getActiveGroupCode,
+        onClose: () => showView(viewHome),
+        onFinishRun: async ({ distanceKm, paceLabel }) => {
+            await homeDataController.addMonthlyKm(distanceKm);
+            revealController.setData({
+                photoUrl: latestGroupPhotoUrl,
+                tagText: `TRÉXIMO • ${getActiveGroupCode()}`,
+                distanceText: `${distanceKm.toFixed(2)} KM`,
+                paceText: `PACE MÉDIO: ${paceLabel}`
+            });
+            showView(viewReveal);
+        }
+    });
+
+    const leaderboardController = createLeaderboardController({
+        supabase,
+        isDemoMode,
+        getActiveGroupCode,
+        getActiveUserName,
+        getCurrentProfile: () => currentProfile,
+        getDemoCheckins: readDemoCheckins,
+        onBack: () => showView(viewHome)
+    });
+
     // --- VIEW ROUTING ---
     function showView(viewElement) {
         if (!viewElement) return;
@@ -179,8 +216,14 @@ function initApp() {
         if (activeView === viewCamera && viewElement !== viewCamera) {
             cameraController.reset();
         }
+        if (activeView === viewRun && viewElement !== viewRun) {
+            runTrackerController.reset();
+        }
         if (activeView === viewHome && viewElement !== viewHome) {
             closeHomeModal();
+        }
+        if (activeView === viewFeed && viewElement !== viewFeed) {
+            feedController.closeComments();
         }
 
         allViews.forEach((v) => v.classList.add('hidden'));
@@ -795,10 +838,24 @@ function initApp() {
         });
     }
 
-    // --- CAMERA SHORTCUT & DEV TRIGGER ROUTING ---
+    // --- CAMERA, RUN TRACKER & LEADERBOARD SHORTCUTS ---
     if (homeCameraBtn) {
         homeCameraBtn.addEventListener('click', () => {
             openCameraFlow();
+        });
+    }
+
+    if (homeRunBtn && viewRun) {
+        homeRunBtn.addEventListener('click', () => {
+            runTrackerController.open();
+            showView(viewRun);
+        });
+    }
+
+    if (openLeaderboardBtn && viewLeaderboard) {
+        openLeaderboardBtn.addEventListener('click', () => {
+            leaderboardController.load();
+            showView(viewLeaderboard);
         });
     }
 
