@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="midi8Base" x1="120" y1="110" x2="395" y2="385" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C015FF"/>
+      <stop offset="46%" stop-color="#0069F8"/>
+      <stop offset="100%" stop-color="#00E8B2"/>
+    </linearGradient>
+    <radialGradient id="midi8Violet" cx="26%" cy="24%" r="48%">
+      <stop offset="0%" stop-color="#C015FF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#C015FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="midi8Blue" cx="38%" cy="78%" r="52%">
+      <stop offset="0%" stop-color="#0069F8" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0069F8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="midi8Mint" cx="78%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#00E8B2" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#00E8B2" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Pure, clean bold italic T centered with PWA safe padding -->
+    <clipPath id="tGlyphApp">
+      <path d="M142 122 L408 122 L393 190 L299 190 L250 402 L174 402 L223 190 L127 190 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Clean MIDI8 Porcelain Light App Icon Background -->
+  <rect width="512" height="512" rx="112" fill="#FAFAF9"/>
+  <rect x="2" y="2" width="508" height="508" rx="110" stroke="#0F172A" stroke-opacity="0.08" stroke-width="4" fill="none"/>
+
+  <g clip-path="url(#tGlyphApp)">
+    <rect width="512" height="512" fill="url(#midi8Base)"/>
+    <rect width="512" height="512" fill="url(#midi8Violet)"/>
+    <rect width="512" height="512" fill="url(#midi8Blue)"/>
+    <rect width="512" height="512" fill="url(#midi8Mint)"/>
+  </g>
+</svg>

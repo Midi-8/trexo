@@ -1,16 +1,20 @@
 // Supabase client & shared data helpers
 
-export const SUPABASE_URL = 'https://uslkwgjhiokbveaegsbn.supabase.co';
-export const SUPABASE_KEY = 'sb_publishable_o8KSgp6Ij2Ia3llmsXGwLQ_jA14M8jS';
+import { createClient } from '@supabase/supabase-js';
+
+export const SUPABASE_URL =
+    import.meta.env.VITE_SUPABASE_URL || 'https://uslkwgjhiokbveaegsbn.supabase.co';
+export const SUPABASE_KEY =
+    import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_o8KSgp6Ij2Ia3llmsXGwLQ_jA14M8jS';
 export const GITHUB_PAGES_REDIRECT = 'https://miguelmarques7.github.io/treximo/index.html';
 export const REQUEST_TIMEOUT_MS = 8000;
 
 export function createSupabaseClient() {
-    if (!window.supabase) {
-        console.error('Supabase SDK não carregou.');
+    if (!SUPABASE_URL || !SUPABASE_KEY) {
+        console.error('Configuração Supabase em falta.');
         return null;
     }
-    return window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    return createClient(SUPABASE_URL, SUPABASE_KEY);
 }
 
 export function getOAuthRedirectUrl() {

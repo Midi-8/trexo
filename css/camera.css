@@ -2,7 +2,7 @@
    VIEW 2: CAMERA (NRC HUD)
    ================================ */
 #view-camera {
-    background-color: #0A0A0A;
+    background-color: #0B0F17;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -63,22 +63,19 @@
     font-family: var(--font-display);
     font-size: 1.35rem;
     font-weight: 700;
-    color: var(--text-main);
+    color: #FAFAF9;
     letter-spacing: 0.04em;
     font-variant-numeric: tabular-nums;
 }
 
 .cam-logo {
-    font-family: var(--font-display);
-    font-size: 1.4rem;
+    font-family: var(--font-ui);
+    font-size: 1.45rem;
     font-weight: 800;
     font-style: italic;
-    letter-spacing: 0.04em;
+    letter-spacing: -0.045em;
+    color: #FAFAF9;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
-}
-
-.cam-logo-accent {
-    color: var(--accent-volt);
 }
 
 .cam-close-btn {
@@ -89,7 +86,7 @@
     background-color: rgba(10, 10, 10, 0.65);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    color: var(--text-main);
+    color: #FAFAF9;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -187,13 +184,13 @@
 
 .cam-shuffle-btn:active {
     transform: scale(0.9);
-    background: var(--accent-volt);
-    color: #0A0A0A;
+    background: var(--brand-mint);
+    color: #0B0F17;
 }
 
 .cam-mission-title {
     font-family: var(--font-display);
-    color: var(--accent-volt);
+    color: var(--brand-mint);
     font-size: 1.35rem;
     font-weight: 800;
     font-style: italic;
@@ -203,7 +200,7 @@
 }
 
 .cam-mission-text {
-    color: var(--text-main);
+    color: #FAFAF9;
     font-size: 0.8rem;
     font-weight: 500;
     line-height: 1.35;
@@ -220,7 +217,7 @@
 
 .cam-icon-btn {
     border: 1px solid rgba(255, 255, 255, 0.16);
-    color: var(--text-main);
+    color: #FAFAF9;
     cursor: pointer;
     width: 48px;
     height: 48px;
@@ -235,9 +232,9 @@
 }
 
 .cam-icon-btn.active {
-    background-color: var(--accent-volt);
-    border-color: var(--accent-volt);
-    color: #0A0A0A;
+    background-color: var(--brand-mint);
+    border-color: var(--brand-mint);
+    color: #0B0F17;
 }
 
 .cam-icon-btn:active {
@@ -248,7 +245,7 @@
     width: 80px;
     height: 80px;
     border-radius: 50%;
-    border: 3px solid var(--text-main);
+    border: 3px solid #FAFAF9;
     background: transparent;
     display: flex;
     justify-content: center;
@@ -269,7 +266,7 @@
 .cam-shutter-inner {
     width: 64px;
     height: 64px;
-    background-color: var(--accent-volt);
+    background: var(--brand-gradient);
     border-radius: 50%;
 }
 
@@ -310,5 +307,5 @@
     font-weight: 800;
     font-style: italic;
     letter-spacing: 0.06em;
-    color: var(--accent-volt);
+    color: var(--brand-mint);
 }

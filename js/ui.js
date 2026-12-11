@@ -1,12 +1,6 @@
-// UI helpers: toast notifications, haptic/audio roulette alert, dev mode & PWA SW
+// UI helpers: toast notifications, haptic/audio roulette alert & PWA SW
 
 let toastTimer = null;
-
-export function isDevMode() {
-    const host = window.location.hostname;
-    const params = new URLSearchParams(window.location.search);
-    return host === 'localhost' || host === '127.0.0.1' || params.get('dev') === '1';
-}
 
 export function showToast(message, durationMs = 3000, variant = 'volt') {
     const globalToast = document.getElementById('globalToast');
@@ -71,7 +65,13 @@ export function triggerRouletteAlert() {
 
 export function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
-    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') return;
+
+    const isLocalhost =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+    if (import.meta.env.DEV || isLocalhost || window.location.protocol !== 'https:') {
+        return;
+    }
 
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch((err) => {

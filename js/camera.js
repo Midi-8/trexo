@@ -1,48 +1,17 @@
-// Camera & Roulette Photo Capture Controller (Dynamic Missions + Gallery Upload + Demo)
+// Camera & Roulette Photo Capture Controller (Dynamic Missions + Gallery Upload)
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
 import { incrementPhotosTakenCount } from './leaderboard.js';
 
 const MISSION_DECK = [
-    'Apanha pelo menos 3 pessoas com os pés no ar.',
-    'Selfie de grupo com todos a apontar para o céu.',
-    'Todos os ténis do grupo em círculo no chão.',
-    'Foto em movimento com o grupo a sprintar.',
-    'Mostra o relógio de corrida de 3 atletas lado a lado.',
-    'Enquadra a vista mais épica do percurso com o grupo.',
-    'Foto de celebração com todos a fazer sinal de vitória.',
-    'Retrato do grupo inteiro antes do alongamento final.'
+    'Foto de grupo antes de arrancar.',
+    'Todos os ténis em círculo no chão.',
+    'Foto em movimento durante o treino.',
+    'Os relógios lado a lado no final.',
+    'Foto do grupo com a vista do percurso.',
+    'Retrato do grupo no alongamento.'
 ];
-
-function createFallbackPhotoDataUrl(groupCode, userName) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const ctx = canvas.getContext('2d');
-
-    const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
-    grad.addColorStop(0, '#141a08');
-    grad.addColorStop(0.5, '#0d0d0d');
-    grad.addColorStop(1, '#1a2406');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 1080, 1920);
-
-    ctx.fillStyle = '#CAFF33';
-    ctx.font = '900 120px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('tréximo', 540, 860);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 44px Inter, sans-serif';
-    ctx.fillText(`FOTO DE GRUPO • ${groupCode}`, 540, 960);
-
-    ctx.fillStyle = '#888888';
-    ctx.font = '600 34px Inter, sans-serif';
-    ctx.fillText(`Capturada por ${userName}`, 540, 1040);
-
-    return canvas.toDataURL('image/jpeg', 0.85);
-}
 
 function fileToCompressedBlob(file) {
     return new Promise((resolve, reject) => {
@@ -73,7 +42,7 @@ function fileToCompressedBlob(file) {
 
 export function createCameraController({
     supabase,
-    isDemoMode,
+    getCurrentUser,
     getActiveGroupCode,
     getActiveUserName,
     getCustomMission,
@@ -161,10 +130,7 @@ export function createCameraController({
             }
         } catch (err) {
             console.error('Erro ao aceder à câmara:', err);
-            const msg = isDemoMode()
-                ? 'Sem câmara — usa a Galeria ou o obturador para foto demo.'
-                : 'Câmara indisponível — usa o botão de Galeria em baixo.';
-            showToast(msg, 3500, 'light');
+            showToast('Câmara indisponível — usa o botão de Galeria em baixo.', 3500, 'light');
         }
     }
 
@@ -187,7 +153,7 @@ export function createCameraController({
                 }
             } else {
                 stopCountdown();
-                showToast('Tempo esgotado! Ainda podes enviar a foto.', 3500, 'light');
+                showToast('O tempo acabou, mas ainda podes enviar a foto.', 3200, 'light');
             }
         }, 1000);
     }
@@ -195,22 +161,22 @@ export function createCameraController({
     async function uploadAndBroadcast({ blob, dataUrl }) {
         const gCode = getActiveGroupCode();
         const uName = getActiveUserName();
+        const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+        if (!user?.id) {
+            throw new Error('Sessão inválida. Inicia sessão novamente.');
+        }
 
         stopFeed();
         stopCountdown();
         incrementPhotosTakenCount();
 
-        if (isDemoMode()) {
-            onUploadSuccess(dataUrl);
-            return;
-        }
-
-        const fileName = `${gCode}_${Date.now()}.jpg`;
+        // Store under user's own folder so Storage RLS prevents cross-user overwrites
+        const fileName = `${user.id}/${gCode}_${Date.now()}.jpg`;
 
         const { error: uploadError } = await withTimeout(
             supabase.storage
                 .from('treximo-photos')
-                .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true }),
+                .upload(fileName, blob, { contentType: 'image/jpeg', upsert: false }),
             15000,
             'Timeout ao enviar a foto.'
         );
@@ -343,39 +309,21 @@ export function createCameraController({
                 if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
 
                 try {
-                    const gCode = getActiveGroupCode();
-                    const uName = getActiveUserName();
                     const hasVideoFrame =
                         camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
-
-                    const maxSide = 1440;
-                    const drawFrameToCanvas = () => {
-                        const scale = Math.min(1, maxSide / Math.max(camVideoFeed.videoWidth, camVideoFeed.videoHeight));
-                        camCanvas.width = Math.round(camVideoFeed.videoWidth * scale);
-                        camCanvas.height = Math.round(camVideoFeed.videoHeight * scale);
-                        const ctx = camCanvas.getContext('2d');
-                        ctx.imageSmoothingEnabled = true;
-                        ctx.imageSmoothingQuality = 'high';
-                        ctx.drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
-                    };
-
-                    if (isDemoMode()) {
-                        let photoDataUrl;
-                        if (hasVideoFrame && camCanvas) {
-                            drawFrameToCanvas();
-                            photoDataUrl = camCanvas.toDataURL('image/jpeg', 0.82);
-                        } else {
-                            photoDataUrl = createFallbackPhotoDataUrl(gCode, uName);
-                        }
-                        await uploadAndBroadcast({ blob: null, dataUrl: photoDataUrl });
-                        return;
-                    }
 
                     if (!camVideoFeed || !camCanvas || !hasVideoFrame) {
                         throw new Error('Câmara indisponível — usa o botão de Galeria.');
                     }
 
-                    drawFrameToCanvas();
+                    const maxSide = 1440;
+                    const scale = Math.min(1, maxSide / Math.max(camVideoFeed.videoWidth, camVideoFeed.videoHeight));
+                    camCanvas.width = Math.round(camVideoFeed.videoWidth * scale);
+                    camCanvas.height = Math.round(camVideoFeed.videoHeight * scale);
+                    const ctx = camCanvas.getContext('2d');
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
+                    ctx.drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
 
                     const imageBlob = await new Promise((resolve) =>
                         camCanvas.toBlob(resolve, 'image/jpeg', 0.82)

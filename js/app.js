@@ -7,7 +7,6 @@ import {
     withTimeout
 } from './supabase.js';
 import {
-    isDevMode,
     registerServiceWorker,
     showToast,
     triggerRouletteAlert
@@ -17,16 +16,19 @@ import {
     clearPendingInviteGroup,
     generateGroupCode,
     getPendingInviteGroup,
-    sanitizeGroupCode,
-    shareGroupInvite
+    sanitizeGroupCode
 } from './groups.js';
+import { createInviteModalController } from './invite-modal.js';
 import { createHomeDataController } from './home.js';
 import { createFeedController } from './feed.js';
+import { createGroupHubController } from './group-hub.js';
 import { createCameraController } from './camera.js';
 import { createRevealController } from './reveal.js';
 import { createRunTrackerController } from './run.js';
+import { createLiveRunController } from './live-run.js';
 import { createLeaderboardController } from './leaderboard.js';
 import {
+    addKmToActiveShoe,
     createProfileHubController,
     exportTrainingToIcs,
     getSavedAvatarConfig,
@@ -37,33 +39,38 @@ import {
 initTheme();
 registerServiceWorker();
 
-const DEMO_PROFILE_KEY = 'treximo_demo_profile';
-const DEMO_CHECKINS_PREFIX = 'treximo_demo_checkins_';
-
-const DEFAULT_DEMO_CHECKINS = [
-    { name: 'Ana Silva', pace: 'Coelho (< 4:30/km)' },
-    { name: 'João M.', pace: 'Médio (5:00 - 6:00/km)' },
-    { name: 'Rui Costa', pace: 'Médio (5:00 - 6:00/km)' },
-    { name: 'Inês Ferreira', pace: 'Social (> 6:30/km)' }
-];
-
-function readDemoCheckins(groupCode) {
+function purgeLegacyDemoStorage() {
     try {
-        const raw = localStorage.getItem(`${DEMO_CHECKINS_PREFIX}${groupCode}`);
-        if (raw) return JSON.parse(raw);
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key) continue;
+            if (
+                key.startsWith('treximo_demo_') ||
+                key.startsWith('treximo_training_') ||
+                key.startsWith('treximo_schedule_')
+            ) {
+                keysToRemove.push(key);
+            }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+        const rawRuns = localStorage.getItem('treximo_run_history_v1');
+        if (rawRuns) {
+            const parsed = JSON.parse(rawRuns);
+            if (Array.isArray(parsed)) {
+                const cleaned = parsed.filter((r) => !String(r?.id || '').startsWith('run-demo-'));
+                if (cleaned.length !== parsed.length) {
+                    localStorage.setItem('treximo_run_history_v1', JSON.stringify(cleaned));
+                }
+            }
+        }
     } catch {
-        // Ignore
+        // Ignore storage errors
     }
-    return DEFAULT_DEMO_CHECKINS.map((c) => ({ ...c, group_code: groupCode }));
 }
 
-function writeDemoCheckins(groupCode, list) {
-    try {
-        localStorage.setItem(`${DEMO_CHECKINS_PREFIX}${groupCode}`, JSON.stringify(list));
-    } catch {
-        // Ignore
-    }
-}
+purgeLegacyDemoStorage();
 
 function initApp() {
     const supabase = createSupabaseClient();
@@ -78,6 +85,7 @@ function initApp() {
     const viewReward = document.getElementById('view-reward');
     const viewReveal = document.getElementById('view-reveal');
     const viewFeed = document.getElementById('view-feed');
+    const viewGroup = document.getElementById('view-group');
     const viewAdmin = document.getElementById('view-admin');
     const viewRun = document.getElementById('view-run');
     const viewLeaderboard = document.getElementById('view-leaderboard');
@@ -92,13 +100,13 @@ function initApp() {
         viewReward,
         viewReveal,
         viewFeed,
+        viewGroup,
         viewAdmin,
         viewRun,
         viewLeaderboard,
         viewProfile
     ].filter(Boolean);
 
-    const devTriggerBtn = document.getElementById('devTriggerAlarm');
     const homeGroupBadge = document.getElementById('homeGroupBadge');
     const inviteGroupBtn = document.getElementById('inviteGroupBtn');
     const adminGroupBadge = document.getElementById('adminGroupBadge');
@@ -108,6 +116,7 @@ function initApp() {
     const homeRunBtn = document.getElementById('homeRunBtn');
     const openLeaderboardBtn = document.getElementById('openLeaderboardBtn');
     const homeProfileBtn = document.getElementById('homeProfileBtn');
+    const groupProfileBtn = document.getElementById('groupProfileBtn');
     const exportIcsBtn = document.getElementById('exportIcsBtn');
     const inviteNoticeBanner = document.getElementById('inviteNoticeBanner');
     const homeInButton = document.getElementById('homeInButton');
@@ -125,10 +134,8 @@ function initApp() {
     let authResolved = false;
     let isEditingProfile = false;
     let latestGroupPhotoUrl = '';
-    let demoMode = false;
     let currentSelectedPace = '';
-
-    const isDemoMode = () => demoMode;
+    let rouletteChannel = null;
 
     function getActiveUserName() {
         return (
@@ -156,15 +163,12 @@ function initApp() {
 
     const homeDataController = createHomeDataController({
         supabase,
-        isDemoMode,
         getCurrentUser: () => currentUser,
-        getActiveGroupCode,
-        getDemoCheckins: readDemoCheckins
+        getActiveGroupCode
     });
 
     const feedController = createFeedController({
         supabase,
-        isDemoMode,
         getCurrentUser: () => currentUser,
         getActiveGroupCode,
         getActiveUserName,
@@ -176,7 +180,7 @@ function initApp() {
 
     const cameraController = createCameraController({
         supabase,
-        isDemoMode,
+        getCurrentUser: () => currentUser,
         getActiveGroupCode,
         getActiveUserName,
         getCustomMission: () => homeDataController.getCustomMission(),
@@ -188,18 +192,52 @@ function initApp() {
                 distanceKm: 5.0,
                 paceLabel: `${paceFormatted}/KM`
             });
+            invalidateTabCache('feed');
             openRewardView(publicUrl);
         }
     });
 
-    const runTrackerController = createRunTrackerController({
+    let groupHubController = null;
+    let runTrackerController = null;
+
+    const liveRunController = createLiveRunController({
         supabase,
-        isDemoMode,
         getCurrentUser: () => currentUser,
         getActiveGroupCode,
+        getActiveUserName,
+        onPresenceChange: (runners) => {
+            groupHubController?.renderLiveRunners(runners);
+        },
+        onCheerReceived: ({ fromName }) => {
+            if (activeView === viewRun) {
+                runTrackerController?.receiveCheer(fromName);
+            } else {
+                showToast(`${fromName} enviou-te apoio.`, 2600, 'volt');
+            }
+        }
+    });
+
+    runTrackerController = createRunTrackerController({
+        supabase,
+        getCurrentUser: () => currentUser,
+        getActiveGroupCode,
+        liveRunController,
         onClose: () => showView(viewHome),
         onFinishRun: async ({ distanceKm, paceLabel, routePoints }) => {
             await homeDataController.addMonthlyKm(distanceKm);
+            const shoeRes = await addKmToActiveShoe({
+                supabase,
+                userId: currentUser?.id,
+                profile: currentProfile,
+                deltaKm: distanceKm
+            });
+            if (currentProfile && Array.isArray(shoeRes?.shoes)) {
+                currentProfile = { ...currentProfile, shoes: shoeRes.shoes };
+            }
+            if (shoeRes?.warning) {
+                setTimeout(() => showToast(shoeRes.warning, 4200, 'light'), 800);
+            }
+            invalidateTabCache('home', 'group');
             revealController.setData({
                 photoUrl: latestGroupPhotoUrl,
                 tagText: `TRÉXIMO • ${getActiveGroupCode()}`,
@@ -213,7 +251,6 @@ function initApp() {
 
     const profileHubController = createProfileHubController({
         supabase,
-        isDemoMode,
         getCurrentUser: () => currentUser,
         getCurrentProfile: () => currentProfile,
         getActiveGroupCode,
@@ -230,20 +267,68 @@ function initApp() {
             });
             showView(viewReveal);
         },
-        onAvatarChanged: (cfg) => {
-            renderAvatarInto(homeProfileBtn, cfg);
+        onAvatarChanged: (cfg, uName) => {
+            if (currentProfile) {
+                currentProfile = {
+                    ...currentProfile,
+                    avatar_config: cfg,
+                    avatar_url: cfg?.photoUrl || ''
+                };
+            }
+            const name = uName || getActiveUserName();
+            renderAvatarInto(homeProfileBtn, cfg, name);
+            renderAvatarInto(groupProfileBtn, cfg, name);
         }
     });
 
-    renderAvatarInto(homeProfileBtn, getSavedAvatarConfig(null));
+    const initialAvatarCfg = getSavedAvatarConfig(null);
+    const initialUserName = localStorage.getItem('userName') || '';
+    renderAvatarInto(homeProfileBtn, initialAvatarCfg, initialUserName);
+    renderAvatarInto(groupProfileBtn, initialAvatarCfg, initialUserName);
+
+    const inviteModalController = createInviteModalController();
+
+    groupHubController = createGroupHubController({
+        supabase,
+        getCurrentUser: () => currentUser,
+        getCurrentProfile: () => currentProfile,
+        getActiveGroupCode,
+        getActiveUserName,
+        getCurrentTraining: () => homeDataController.getCurrentTraining(),
+        onInvite: () => inviteModalController.open(getActiveGroupCode()),
+        onExportIcs: () => {
+            const training = homeDataController.getCurrentTraining();
+            if (!training?.title) {
+                showToast('Ainda não existe nenhum treino agendado.', 2500, 'error');
+                return;
+            }
+            exportTrainingToIcs({
+                title: training.title,
+                schedule_time: training.schedule_time,
+                location: training.location,
+                groupCode: getActiveGroupCode()
+            });
+        },
+        onPassTorch: async (memberName) => {
+            const res = await homeDataController.passTorch(memberName);
+            if (!res?.ok) {
+                showToast(res?.error || 'Não foi possível atualizar o destaque.', 3000, 'error');
+                return;
+            }
+            await groupHubController.sendMessage(`${memberName} foi escolhido destaque da semana.`);
+            invalidateTabCache('home', 'group');
+            groupHubController.load();
+            showToast(`${memberName} marcado como destaque.`, 2600, 'volt');
+        },
+        onSendCheer: ({ toUserId, toName }) => liveRunController.sendCheer({ toUserId, toName })
+    });
 
     const leaderboardController = createLeaderboardController({
         supabase,
-        isDemoMode,
         getActiveGroupCode,
         getActiveUserName,
         getCurrentProfile: () => currentProfile,
-        getDemoCheckins: readDemoCheckins,
+        getCurrentTraining: () => homeDataController.getCurrentTraining(),
         onBack: () => showView(viewHome)
     });
 
@@ -263,6 +348,9 @@ function initApp() {
         }
         if (activeView === viewFeed && viewElement !== viewFeed) {
             feedController.closeComments();
+        }
+        if (activeView === viewGroup && viewElement !== viewGroup) {
+            groupHubController.closePollModal();
         }
 
         allViews.forEach((v) => v.classList.add('hidden'));
@@ -303,7 +391,10 @@ function initApp() {
 
     function updateGroupUI(profile) {
         const groupCode = profile?.current_group_code;
-        renderAvatarInto(homeProfileBtn, getSavedAvatarConfig(profile));
+        const avatarCfg = getSavedAvatarConfig(profile);
+        const uName = profile?.full_name || getActiveUserName();
+        renderAvatarInto(homeProfileBtn, avatarCfg, uName);
+        renderAvatarInto(groupProfileBtn, avatarCfg, uName);
 
         if (homeGroupBadge) {
             if (groupCode) {
@@ -329,7 +420,7 @@ function initApp() {
 
         if (adminTriggerBtn) {
             const hasExplicitRole = typeof profile?.role === 'string' && profile.role.length > 0;
-            const canAccessAdmin = demoMode || !hasExplicitRole || profile.role === 'captain';
+            const canAccessAdmin = !hasExplicitRole || profile.role === 'captain';
             adminTriggerBtn.classList.toggle('hidden', !canAccessAdmin);
         }
     }
@@ -363,11 +454,11 @@ function initApp() {
         const cancelBtn = document.getElementById('profileCancelBtn');
         const saveBtn = document.getElementById('saveProfileBtn');
 
-        if (titleEl) titleEl.textContent = editMode ? 'EDITAR PERFIL' : 'QUASE LÁ';
+        if (titleEl) titleEl.textContent = editMode ? 'EDITAR PERFIL' : 'O TEU PERFIL';
         if (subtitleEl) {
             subtitleEl.textContent = editMode
-                ? 'ATUALIZA OS TEUS DADOS OU TROCA DE GRUPO.'
-                : 'PREENCHE O TEU PERFIL PARA ENTRAR NO GRUPO.';
+                ? 'Atualiza os teus dados ou muda de grupo.'
+                : 'Preenche os teus dados para entrar no grupo.';
         }
         if (saveBtn) saveBtn.textContent = editMode ? 'Guardar Alterações' : 'Guardar e Entrar';
         if (cancelBtn) cancelBtn.classList.toggle('hidden', !editMode);
@@ -376,61 +467,33 @@ function initApp() {
         showView(viewCompleteProfile);
     }
 
-    // --- DEMO MODE ENTRY ---
-    function enterDemoMode() {
-        demoMode = true;
-        authResolved = true;
-
-        const savedDemo = (() => {
-            try {
-                const raw = localStorage.getItem(DEMO_PROFILE_KEY);
-                return raw ? JSON.parse(raw) : null;
-            } catch {
-                return null;
-            }
-        })();
-
-        const groupCode = getPendingInviteGroup() || savedDemo?.current_group_code || 'TRX01';
-        clearPendingInviteGroup();
-
-        currentUser = {
-            id: 'demo-user',
-            email: 'demo@treximo.app',
-            user_metadata: { full_name: 'Atleta Demo' }
-        };
-
-        currentProfile = savedDemo
-            ? { ...savedDemo, current_group_code: groupCode }
-            : {
-                  id: 'demo-user',
-                  full_name: 'Atleta Demo',
-                  avatar_url: '',
-                  username: 'atleta_demo',
-                  height_cm: 176,
-                  weight_kg: 71,
-                  pace_avg: 315,
-                  athlete_level: 'Intermédio',
-                  current_group_code: groupCode,
-                  role: 'captain'
-              };
-
-        updateGroupUI(currentProfile);
-        syncCheckInStatus();
-        homeDataController.load();
-        showView(viewHome);
-        showToast(`Modo Demo ativo • Grupo ${groupCode}`, 2800, 'volt');
-    }
-
     // --- AUTH & PROFILE ROUTING ---
     async function checkUserProfile(userId) {
         if (!supabase || !userId) return null;
         try {
-            const { data, error } = await withTimeout(
-                supabase.from('profiles').select('*').eq('id', userId).single(),
+            let res = await withTimeout(
+                supabase
+                    .from('profiles')
+                    .select('id, full_name, avatar_url, username, height_cm, weight_kg, pace_avg, athlete_level, current_group_code, role, avatar_config, personal_records, shoes')
+                    .eq('id', userId)
+                    .single(),
                 REQUEST_TIMEOUT_MS,
                 'Timeout ao carregar o perfil.'
             );
 
+            if (res.error && String(res.error.message || '').includes('shoes')) {
+                res = await withTimeout(
+                    supabase
+                        .from('profiles')
+                        .select('id, full_name, avatar_url, username, height_cm, weight_kg, pace_avg, athlete_level, current_group_code, role, avatar_config, personal_records')
+                        .eq('id', userId)
+                        .single(),
+                    REQUEST_TIMEOUT_MS,
+                    'Timeout ao carregar o perfil.'
+                );
+            }
+
+            const { data, error } = res;
             if (error && error.code !== 'PGRST116') {
                 console.error('Erro ao obter perfil:', error);
                 return null;
@@ -445,7 +508,7 @@ function initApp() {
     function resetCheckInButton() {
         currentSelectedPace = '';
         if (!homeInButton) return;
-        homeInButton.textContent = 'IN';
+        homeInButton.textContent = 'VOU';
         homeInButton.classList.remove('checked-in');
         homeInButton.disabled = false;
     }
@@ -453,7 +516,7 @@ function initApp() {
     function setCheckedInState(pace = '') {
         if (pace) currentSelectedPace = pace;
         if (!homeInButton) return;
-        homeInButton.textContent = 'DENTRO';
+        homeInButton.textContent = 'PRONTO';
         homeInButton.classList.add('checked-in');
     }
 
@@ -461,23 +524,26 @@ function initApp() {
         resetCheckInButton();
         const gCode = getActiveGroupCode();
         const uName = getActiveUserName();
-        if (!gCode || gCode === 'NO_GROUP') return;
+        if (!gCode || gCode === 'NO_GROUP' || !supabase || !currentUser) return;
 
-        if (demoMode) {
-            const demoList = readDemoCheckins(gCode);
-            const existing = demoList.find((c) => c.name === uName);
-            if (existing) setCheckedInState(existing.pace);
-            return;
-        }
-
-        if (!supabase) return;
         try {
-            const { data, error } = await supabase
+            let { data, error } = await supabase
                 .from('checkins')
                 .select('name, pace')
                 .eq('group_code', gCode)
-                .eq('name', uName)
+                .eq('user_id', currentUser.id)
                 .limit(1);
+
+            if (!error && (!Array.isArray(data) || data.length === 0)) {
+                const legacy = await supabase
+                    .from('checkins')
+                    .select('name, pace')
+                    .eq('group_code', gCode)
+                    .eq('name', uName)
+                    .limit(1);
+                data = legacy.data;
+                error = legacy.error;
+            }
 
             if (!error && Array.isArray(data) && data.length > 0) {
                 setCheckedInState(data[0].pace || '');
@@ -488,17 +554,6 @@ function initApp() {
     }
 
     async function handleLogout() {
-        if (demoMode) {
-            demoMode = false;
-            currentUser = null;
-            currentProfile = null;
-            resetCheckInButton();
-            updateGroupUI(null);
-            showView(viewOnboarding);
-            showToast('Saíste do Modo Demo.', 2500, 'light');
-            return;
-        }
-
         if (!supabase) return;
         try {
             await supabase.auth.signOut();
@@ -509,25 +564,33 @@ function initApp() {
         }
     }
 
-    // Auto-enter Demo Mode when ?demo=1 OR when no active Supabase session exists (unless ?login=1)
-    const urlParams = new URLSearchParams(window.location.search);
-    const forceLoginScreen = urlParams.get('login') === '1';
+    // Surface any OAuth error returned by Google/Supabase in URL query or hash
+    (() => {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const oauthError =
+            searchParams.get('error_description') ||
+            hashParams.get('error_description') ||
+            searchParams.get('error') ||
+            hashParams.get('error');
+        if (oauthError) {
+            console.error('Erro OAuth retornado no callback:', oauthError);
+            showToast(`Erro no login Google: ${oauthError}`, 5000, 'error');
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    })();
 
-    if (urlParams.get('demo') === '1' || !supabase) {
-        enterDemoMode();
+    if (!supabase) {
+        showView(viewOnboarding);
+        showToast('Não foi possível ligar ao servidor de autenticação.', 3500, 'error');
     } else {
-        // Fast failsafe (900ms): if Supabase is paused/offline, open directly in Demo Mode
         setTimeout(() => {
             if (!authResolved && activeView === viewLoading) {
-                if (forceLoginScreen) showView(viewOnboarding);
-                else enterDemoMode();
+                showView(viewOnboarding);
             }
-        }, 900);
+        }, 3000);
 
-        supabase.auth.onAuthStateChange(async (event, session) => {
-            if (demoMode) return;
-            authResolved = true;
-
+        async function handleAuthSession(event, session) {
             try {
                 if (event === 'TOKEN_REFRESHED' && session) {
                     currentUser = session.user;
@@ -538,16 +601,21 @@ function initApp() {
                     currentUser = null;
                     currentProfile = null;
                     latestGroupPhotoUrl = '';
+                    groupHubController.unsubscribe();
+                    liveRunController.disconnect();
+                    if (rouletteChannel) {
+                        supabase.removeChannel(rouletteChannel);
+                        rouletteChannel = null;
+                    }
+                    invalidateTabCache();
                     supabase.removeAllChannels();
                     localStorage.removeItem('userName');
                     localStorage.removeItem('groupCode');
                     resetCheckInButton();
                     updateGroupUI(null);
-                    if (forceLoginScreen || event === 'SIGNED_OUT') {
-                        showView(viewOnboarding);
-                    } else {
-                        enterDemoMode();
-                    }
+                    const gBtn = document.getElementById('loginGoogleBtn');
+                    if (gBtn) gBtn.disabled = false;
+                    showView(viewOnboarding);
                     return;
                 }
 
@@ -567,35 +635,56 @@ function initApp() {
 
                 updateGroupUI(profile);
                 connectRouletteListener(profile.current_group_code, profile.full_name);
+                liveRunController.connect(profile.current_group_code);
                 syncCheckInStatus();
                 homeDataController.load();
                 showView(viewHome);
             } catch (err) {
                 console.error('Erro crítico no router de autenticação:', err);
                 if (currentUser) openProfileView({ editMode: false });
-                else enterDemoMode();
+                else showView(viewOnboarding);
             }
+        }
+
+        supabase.auth.onAuthStateChange((event, session) => {
+            authResolved = true;
+            setTimeout(() => {
+                handleAuthSession(event, session);
+            }, 0);
         });
     }
 
     // --- SUPABASE REALTIME (ROLETA) ---
     function connectRouletteListener(userGroup, userName) {
-        if (!supabase || demoMode) return;
+        if (!supabase) return;
         const uName = userName || getActiveUserName();
         const groupCode = userGroup || 'NO_GROUP';
 
-        supabase.removeAllChannels();
+        if (rouletteChannel) {
+            supabase.removeChannel(rouletteChannel);
+            rouletteChannel = null;
+        }
 
-        supabase
+        rouletteChannel = supabase
             .channel(`public:roulette_spins:${groupCode}`)
             .on(
                 'postgres_changes',
-                { event: 'INSERT', schema: 'public', table: 'roulette_spins' },
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'roulette_spins',
+                    filter: `group_code=eq.${groupCode}`
+                },
                 (payload) => handleRoletaEvent(payload, uName, groupCode)
             )
             .on(
                 'postgres_changes',
-                { event: 'UPDATE', schema: 'public', table: 'roulette_spins' },
+                {
+                    event: 'UPDATE',
+                    schema: 'public',
+                    table: 'roulette_spins',
+                    filter: `group_code=eq.${groupCode}`
+                },
                 (payload) => handleRoletaEvent(payload, uName, groupCode)
             )
             .subscribe((status) => {
@@ -618,9 +707,9 @@ function initApp() {
         if (newRow.chosen_name === activeUserName) {
             triggerRouletteAlert();
             openCameraFlow();
-            showToast('FOSTE ESCOLHIDO! Tira a foto!', 4000, 'light');
+            showToast('Calhou-te a foto do grupo.', 3600, 'light');
         } else {
-            showToast(`O Capitão escolheu ${newRow.chosen_name}! Prepara-te para a foto.`, 4500, 'volt');
+            showToast(`${newRow.chosen_name} foi escolhido para a foto.`, 3600, 'volt');
         }
     }
 
@@ -631,17 +720,12 @@ function initApp() {
     const loginEmailBtn = document.getElementById('loginEmailBtn');
     const registerEmailBtn = document.getElementById('registerEmailBtn');
     const loginGoogleBtn = document.getElementById('loginGoogleBtn');
-    const demoLoginBtn = document.getElementById('demoLoginBtn');
-
-    if (demoLoginBtn) {
-        demoLoginBtn.addEventListener('click', enterDemoMode);
-    }
 
     if (authForm) {
         authForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             if (!supabase) {
-                showToast('Supabase indisponível. Usa o Modo Demo.', 3000, 'error');
+                showToast('Sem ligação ao servidor.', 3000, 'error');
                 return;
             }
             const email = authEmail?.value.trim();
@@ -730,7 +814,7 @@ function initApp() {
         generateGroupBtn.addEventListener('click', () => {
             const newCode = generateGroupCode();
             profileGroupInput.value = newCode;
-            showToast(`Novo código gerado: ${newCode}`, 2500, 'volt');
+            showToast(`Código gerado: ${newCode}`, 2500, 'volt');
         });
     }
 
@@ -752,11 +836,11 @@ function initApp() {
     }
 
     if (inviteGroupBtn) {
-        inviteGroupBtn.addEventListener('click', () => shareGroupInvite(getActiveGroupCode()));
+        inviteGroupBtn.addEventListener('click', () => inviteModalController.open(getActiveGroupCode()));
     }
 
     if (adminInviteBtn) {
-        adminInviteBtn.addEventListener('click', () => shareGroupInvite(getActiveGroupCode()));
+        adminInviteBtn.addEventListener('click', () => inviteModalController.open(getActiveGroupCode()));
     }
 
     if (profileForm) {
@@ -800,7 +884,7 @@ function initApp() {
 
                 const baseFields = {
                     full_name: uName,
-                    avatar_url: currentUser.user_metadata?.avatar_url || '',
+                    avatar_url: currentProfile?.avatar_url || currentUser.user_metadata?.avatar_url || '',
                     username: currentUser.email?.split('@')[0] || `user_${Date.now()}`,
                     height_cm: heightNum,
                     weight_kg: weightNum,
@@ -811,40 +895,35 @@ function initApp() {
 
                 const profileData = { id: currentUser.id, ...baseFields };
 
-                if (demoMode) {
-                    currentProfile = { ...(currentProfile || {}), ...profileData };
-                    localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(currentProfile));
-                } else {
-                    let { error } = isEditingProfile
-                        ? await withTimeout(
-                              supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
-                              REQUEST_TIMEOUT_MS,
-                              'Timeout ao atualizar perfil no Supabase.'
-                          )
-                        : await withTimeout(
-                              supabase.from('profiles').insert(profileData),
-                              REQUEST_TIMEOUT_MS,
-                              'Timeout ao criar perfil no Supabase.'
-                          );
+                let { error } = isEditingProfile
+                    ? await withTimeout(
+                          supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
+                          REQUEST_TIMEOUT_MS,
+                          'Timeout ao atualizar perfil no Supabase.'
+                      )
+                    : await withTimeout(
+                          supabase.from('profiles').insert(profileData),
+                          REQUEST_TIMEOUT_MS,
+                          'Timeout ao criar perfil no Supabase.'
+                      );
 
-                    if (
-                        !isEditingProfile &&
-                        error &&
-                        (error.code === '23505' ||
-                            error.message?.toLowerCase().includes('duplicate') ||
-                            error.message?.toLowerCase().includes('already exists'))
-                    ) {
-                        const updateResult = await withTimeout(
-                            supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
-                            REQUEST_TIMEOUT_MS,
-                            'Timeout ao atualizar perfil no Supabase.'
-                        );
-                        error = updateResult.error;
-                    }
-
-                    if (error) throw error;
-                    currentProfile = { ...(currentProfile || {}), ...profileData };
+                if (
+                    !isEditingProfile &&
+                    error &&
+                    (error.code === '23505' ||
+                        error.message?.toLowerCase().includes('duplicate') ||
+                        error.message?.toLowerCase().includes('already exists'))
+                ) {
+                    const updateResult = await withTimeout(
+                        supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
+                        REQUEST_TIMEOUT_MS,
+                        'Timeout ao atualizar perfil no Supabase.'
+                    );
+                    error = updateResult.error;
                 }
+
+                if (error) throw error;
+                currentProfile = { ...(currentProfile || {}), ...profileData };
 
                 isEditingProfile = false;
                 clearPendingInviteGroup();
@@ -853,11 +932,13 @@ function initApp() {
 
                 updateGroupUI(currentProfile);
                 connectRouletteListener(group, uName);
+                liveRunController.connect(group);
                 syncCheckInStatus();
+                invalidateTabCache();
                 homeDataController.load();
-                feedController.load();
+                lastTabLoadAt.home = Date.now();
                 showView(viewHome);
-                showToast('Perfil guardado!', 2500, 'volt');
+                showToast('Perfil guardado.', 2500, 'volt');
             } catch (err) {
                 console.error('Erro ao guardar perfil:', err);
                 showToast(
@@ -904,23 +985,26 @@ function initApp() {
         });
     }
 
-    if (exportIcsBtn) {
-        exportIcsBtn.addEventListener('click', () => {
-            const training = homeDataController.getCurrentTraining();
-            exportTrainingToIcs({
-                title: training?.title,
-                schedule_time: training?.schedule_time,
-                location: training?.location,
-                groupCode: getActiveGroupCode()
-            });
+    if (groupProfileBtn && viewProfile) {
+        groupProfileBtn.addEventListener('click', () => {
+            profileHubController.load();
+            showView(viewProfile);
         });
     }
 
-    if (devTriggerBtn && isDevMode()) {
-        devTriggerBtn.classList.remove('hidden');
-        devTriggerBtn.addEventListener('click', () => {
-            triggerRouletteAlert();
-            openCameraFlow();
+    if (exportIcsBtn) {
+        exportIcsBtn.addEventListener('click', () => {
+            const training = homeDataController.getCurrentTraining();
+            if (!training?.title) {
+                showToast('Ainda não existe nenhum treino agendado.', 2500, 'error');
+                return;
+            }
+            exportTrainingToIcs({
+                title: training.title,
+                schedule_time: training.schedule_time,
+                location: training.location,
+                groupCode: getActiveGroupCode()
+            });
         });
     }
 
@@ -977,24 +1061,17 @@ function initApp() {
             resetCheckInButton();
 
             try {
-                const uName = getActiveUserName();
                 const gCode = getActiveGroupCode();
-
-                if (demoMode) {
-                    const list = readDemoCheckins(gCode).filter((c) => c.name !== uName);
-                    writeDemoCheckins(gCode, list);
-                    homeDataController.renderStreaks(list);
-                    showToast('Presença cancelada.', 2500, 'light');
-                    return;
-                }
+                if (!currentUser) throw new Error('Sessão inválida.');
 
                 const { error } = await supabase
                     .from('checkins')
                     .delete()
                     .eq('group_code', gCode)
-                    .eq('name', uName);
+                    .eq('user_id', currentUser.id);
 
                 if (error) throw error;
+                invalidateTabCache('home', 'group');
                 homeDataController.load();
                 showToast('Presença cancelada.', 2500, 'light');
             } catch (err) {
@@ -1019,39 +1096,30 @@ function initApp() {
             try {
                 const uName = getActiveUserName();
                 const gCode = getActiveGroupCode();
-
-                if (demoMode) {
-                    const list = readDemoCheckins(gCode);
-                    const existingIdx = list.findIndex((c) => c.name === uName);
-                    if (existingIdx >= 0) {
-                        list[existingIdx] = { ...list[existingIdx], pace: selectedPace };
-                    } else {
-                        list.push({ pace: selectedPace, name: uName, group_code: gCode });
-                    }
-                    writeDemoCheckins(gCode, list);
-                    homeDataController.renderStreaks(list);
-                    showToast(
-                        wasCheckedIn ? `Ritmo alterado: ${selectedPace}` : `Check-in confirmado: ${selectedPace}`,
-                        2500,
-                        'volt'
-                    );
-                    return;
-                }
+                if (!currentUser) throw new Error('Sessão inválida.');
 
                 if (wasCheckedIn) {
                     const { error } = await supabase
                         .from('checkins')
-                        .update({ pace: selectedPace })
+                        .update({ pace: selectedPace, name: uName })
                         .eq('group_code', gCode)
-                        .eq('name', uName);
+                        .eq('user_id', currentUser.id);
                     if (error) throw error;
                 } else {
                     const { error } = await supabase
                         .from('checkins')
-                        .insert([{ pace: selectedPace, name: uName, group_code: gCode }]);
+                        .insert([
+                            {
+                                user_id: currentUser.id,
+                                pace: selectedPace,
+                                name: uName,
+                                group_code: gCode
+                            }
+                        ]);
                     if (error) throw error;
                 }
 
+                invalidateTabCache('home', 'group');
                 homeDataController.load();
                 showToast(
                     wasCheckedIn ? `Ritmo alterado: ${selectedPace}` : `Check-in confirmado: ${selectedPace}`,
@@ -1083,20 +1151,90 @@ function initApp() {
         });
     }
 
-    // --- FEED NAVIGATION ---
-    const homeNavFy = document.getElementById('navHomeFy');
-    const feedNavGrupo = document.getElementById('navFeedGrupo');
+    // --- 3-PAGE CORE NAVIGATION (FY ← INÍCIO → GRUPO) + SMART CACHE + SWIPE ---
+    const TAB_CACHE_TTL_MS = 15000;
+    const lastTabLoadAt = { feed: 0, home: 0, group: 0 };
 
-    if (homeNavFy && viewFeed) {
-        homeNavFy.addEventListener('click', () => {
-            feedController.load();
-            showView(viewFeed);
+    function invalidateTabCache(...tabs) {
+        const targets = tabs.length > 0 ? tabs : ['feed', 'home', 'group'];
+        targets.forEach((t) => {
+            lastTabLoadAt[t] = 0;
         });
     }
 
-    if (feedNavGrupo && viewHome) {
-        feedNavGrupo.addEventListener('click', () => showView(viewHome));
+    function openMainTab(tab, { force = false } = {}) {
+        const now = Date.now();
+        const isStale = force || now - (lastTabLoadAt[tab] || 0) > TAB_CACHE_TTL_MS;
+
+        if (tab === 'feed' && viewFeed) {
+            showView(viewFeed);
+            if (isStale) {
+                lastTabLoadAt.feed = now;
+                feedController.load();
+            }
+        } else if (tab === 'group' && viewGroup) {
+            showView(viewGroup);
+            if (isStale) {
+                lastTabLoadAt.group = now;
+                groupHubController.load();
+            }
+        } else if (viewHome) {
+            showView(viewHome);
+            if (isStale) {
+                lastTabLoadAt.home = now;
+                homeDataController.load();
+            }
+        }
     }
+
+    document.querySelectorAll('[data-main-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            openMainTab(btn.dataset.mainTab);
+        });
+    });
+
+    // Mobile horizontal swipe between the 3 core pages: FY <-> INÍCIO <-> GRUPO
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchBlocked = false;
+
+    document.addEventListener(
+        'touchstart',
+        (e) => {
+            if (e.touches.length !== 1) return;
+            const target = e.target;
+            touchBlocked = Boolean(
+                target.closest('input, textarea, select, .home-schedule-strip, .group-quick-chips, .home-bottom-sheet.is-open, .feed-comments-sheet.is-open, .group-poll-sheet.is-open, .invite-modal-card.is-open')
+            );
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        },
+        { passive: true }
+    );
+
+    document.addEventListener(
+        'touchend',
+        (e) => {
+            if (touchBlocked || e.changedTouches.length !== 1) return;
+            if (activeView !== viewFeed && activeView !== viewHome && activeView !== viewGroup) return;
+
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+
+            if (dx < 0) {
+                // Swipe left -> go right (FY -> INÍCIO -> GRUPO)
+                if (activeView === viewFeed) openMainTab('home');
+                else if (activeView === viewHome) openMainTab('group');
+            } else {
+                // Swipe right -> go left (GRUPO -> INÍCIO -> FY)
+                if (activeView === viewGroup) openMainTab('home');
+                else if (activeView === viewHome) openMainTab('feed');
+            }
+        },
+        { passive: true }
+    );
 
     // --- ADMIN EVENT LOGIC (PAINEL DO CAPITÃO) ---
     const adminBackBtn = document.getElementById('adminBackBtn');
@@ -1165,11 +1303,6 @@ function initApp() {
     async function loadAdminStats() {
         const gCode = getActiveGroupCode();
 
-        if (demoMode) {
-            renderAdminStats(readDemoCheckins(gCode));
-            return;
-        }
-
         try {
             const { data, error } = await supabase
                 .from('checkins')
@@ -1206,13 +1339,6 @@ function initApp() {
             try {
                 const gCode = getActiveGroupCode();
 
-                if (demoMode) {
-                    triggerRouletteAlert();
-                    showToast(`ROLETA ATIVADA! Foste escolhido em ${gCode}!`, 3500, 'light');
-                    openCameraFlow();
-                    return;
-                }
-
                 const { data, error: fetchError } = await supabase
                     .from('checkins')
                     .select('name')
@@ -1237,7 +1363,7 @@ function initApp() {
 
                 if (insertError) throw insertError;
 
-                showToast(`SISTEMA ARMADO! Escolhido: ${chosenName}`, 4000, 'volt');
+                showToast(`Roleta lançada · ${chosenName}`, 3200, 'volt');
                 showView(viewHome);
             } catch (err) {
                 console.error('Erro na Roleta:', err);

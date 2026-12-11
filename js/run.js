@@ -1,52 +1,13 @@
-// NRC-Style Live GPS Run Tracker & Strava-Style Route Tracing
+// NRC-Style Live GPS Run Tracker & Route Tracing + Audio Coach + Wake Lock + Splits + GPX
 
 import { formatPaceFromSeconds } from './supabase.js';
+import { playCheerChime } from './live-run.js';
 import { showToast } from './ui.js';
 
 const LOCAL_RUNS_KEY = 'treximo_completed_runs_count';
 const LOCAL_RUN_HISTORY_KEY = 'treximo_run_history_v1';
-
-// Realistic scenic Lisbon / Parque Eduardo VII demo loop for desktop testing
-const DEMO_LOOP_COORDS = [
-    { lat: 38.7285, lng: -9.1525 },
-    { lat: 38.7302, lng: -9.1538 },
-    { lat: 38.7321, lng: -9.1544 },
-    { lat: 38.7335, lng: -9.1530 },
-    { lat: 38.7341, lng: -9.1508 },
-    { lat: 38.7330, lng: -9.1489 },
-    { lat: 38.7312, lng: -9.1481 },
-    { lat: 38.7294, lng: -9.1488 },
-    { lat: 38.7281, lng: -9.1502 },
-    { lat: 38.7276, lng: -9.1518 },
-    { lat: 38.7285, lng: -9.1525 }
-];
-
-const STARTER_RUN_HISTORY = [
-    {
-        id: 'run-demo-1',
-        distanceKm: 6.4,
-        durationSec: 1996,
-        paceLabel: '05:12/KM',
-        createdAt: new Date(Date.now() - 1 * 86400 * 1000).toISOString(),
-        routePoints: DEMO_LOOP_COORDS.slice(0, 9)
-    },
-    {
-        id: 'run-demo-2',
-        distanceKm: 5.0,
-        durationSec: 1525,
-        paceLabel: '05:05/KM',
-        createdAt: new Date(Date.now() - 3 * 86400 * 1000).toISOString(),
-        routePoints: DEMO_LOOP_COORDS.slice(0, 7)
-    },
-    {
-        id: 'run-demo-3',
-        distanceKm: 10.2,
-        durationSec: 3264,
-        paceLabel: '05:20/KM',
-        createdAt: new Date(Date.now() - 5 * 86400 * 1000).toISOString(),
-        routePoints: DEMO_LOOP_COORDS
-    }
-];
+const AUDIO_COACH_KEY = 'treximo_audio_coach_v1';
+const HOLD_TO_FINISH_MS = 1100;
 
 function haversineKm(lat1, lon1, lat2, lon2) {
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -78,11 +39,12 @@ export function getCompletedRunsCount() {
 export function getRunHistory() {
     try {
         const raw = localStorage.getItem(LOCAL_RUN_HISTORY_KEY);
-        if (!raw) return [...STARTER_RUN_HISTORY];
+        if (!raw) return [];
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [...STARTER_RUN_HISTORY];
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter((r) => !String(r?.id || '').startsWith('run-demo-'));
     } catch {
-        return [...STARTER_RUN_HISTORY];
+        return [];
     }
 }
 
@@ -130,7 +92,7 @@ export function projectRoutePoints(points, width, height, padding = 16) {
 }
 
 /**
- * Renders a crisp Strava-style neon Volt SVG polyline into an <svg> element.
+ * Renders a crisp neon Volt SVG polyline into an <svg> element.
  */
 export function renderRouteSvg(svgEl, points, { strokeWidth = 3.5, showDots = true } = {}) {
     if (!svgEl) return;
@@ -151,20 +113,29 @@ export function renderRouteSvg(svgEl, points, { strokeWidth = 3.5, showDots = tr
     const start = projected[0];
     const end = projected[projected.length - 1];
 
+    const gradId = `routeGrad-${Math.random().toString(36).slice(2, 8)}`;
+
     svgEl.innerHTML = `
-        <path d="${d}" fill="none" stroke="rgba(202, 255, 51, 0.28)" stroke-width="${strokeWidth * 2.4}" stroke-linecap="round" stroke-linejoin="round" />
-        <path d="${d}" fill="none" stroke="#CAFF33" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />
+        <defs>
+            <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#C015FF" />
+                <stop offset="50%" stop-color="#0069F8" />
+                <stop offset="100%" stop-color="#00E8B2" />
+            </linearGradient>
+        </defs>
+        <path d="${d}" fill="none" stroke="rgba(0, 105, 248, 0.30)" stroke-width="${strokeWidth * 2.5}" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${d}" fill="none" stroke="url(#${gradId})" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />
         ${
             showDots
-                ? `<circle cx="${start.x.toFixed(1)}" cy="${start.y.toFixed(1)}" r="${strokeWidth * 1.1}" fill="#FFFFFF" />
-                   <circle cx="${end.x.toFixed(1)}" cy="${end.y.toFixed(1)}" r="${strokeWidth * 1.35}" fill="#CAFF33" stroke="#0A0A0A" stroke-width="1.5" />`
+                ? `<circle cx="${start.x.toFixed(1)}" cy="${start.y.toFixed(1)}" r="${strokeWidth * 1.1}" fill="#C015FF" stroke="#FAFAF9" stroke-width="1.2" />
+                   <circle cx="${end.x.toFixed(1)}" cy="${end.y.toFixed(1)}" r="${strokeWidth * 1.35}" fill="#00E8B2" stroke="#0B0F17" stroke-width="1.5" />`
                 : ''
         }
     `;
 }
 
 /**
- * Draws a Strava-style route trace directly onto an HTML5 Canvas (for 1080x1920 Stories).
+ * Draws a GPS route trace directly onto an HTML5 Canvas (for 1080x1920 Stories).
  */
 export function drawRouteOnCanvas(ctx, points, { x, y, width, height }) {
     const projected = projectRoutePoints(points, width, height, 28);
@@ -181,17 +152,22 @@ export function drawRouteOnCanvas(ctx, points, { x, y, width, height }) {
         });
     };
 
-    // Outer Volt glow
+    const routeGrad = ctx.createLinearGradient(0, 0, width, 0);
+    routeGrad.addColorStop(0, '#C015FF');
+    routeGrad.addColorStop(0.5, '#0069F8');
+    routeGrad.addColorStop(1, '#00E8B2');
+
+    // Outer Electric Blue glow
     tracePath();
-    ctx.strokeStyle = 'rgba(202, 255, 51, 0.28)';
+    ctx.strokeStyle = 'rgba(0, 105, 248, 0.32)';
     ctx.lineWidth = 20;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // Crisp core Volt route line
+    // Crisp MIDI8 tricolor core route line
     tracePath();
-    ctx.strokeStyle = '#CAFF33';
+    ctx.strokeStyle = routeGrad;
     ctx.lineWidth = 8;
     ctx.stroke();
 
@@ -201,29 +177,85 @@ export function drawRouteOnCanvas(ctx, points, { x, y, width, height }) {
 
     ctx.beginPath();
     ctx.arc(start.x, start.y, 10, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#C015FF';
     ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#FAFAF9';
+    ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(end.x, end.y, 12, 0, Math.PI * 2);
-    ctx.fillStyle = '#CAFF33';
+    ctx.fillStyle = '#00E8B2';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#0A0A0A';
+    ctx.strokeStyle = '#0B0F17';
     ctx.stroke();
 
     ctx.restore();
 }
 
+/**
+ * Exports a recorded GPS run as a standard GPX 1.1 XML file (Strava / Garmin / Apple Health compatible).
+ */
+export function exportRunToGpx(run) {
+    const points = Array.isArray(run?.routePoints) ? run.routePoints : [];
+    if (points.length < 2) {
+        showToast('Sem pontos GPS suficientes para exportar GPX.', 2600, 'error');
+        return;
+    }
+
+    const endMs = run?.createdAt ? new Date(run.createdAt).getTime() : Date.now();
+    const durationMs = Math.max(1000, (Number(run?.durationSec) || points.length * 5) * 1000);
+    const startMs = endMs - durationMs;
+
+    const trkpts = points
+        .map((pt, idx) => {
+            const ratio = points.length > 1 ? idx / (points.length - 1) : 0;
+            const isoTime = new Date(startMs + Math.round(ratio * durationMs)).toISOString();
+            const lat = Number(pt.lat).toFixed(6);
+            const lon = Number(pt.lng).toFixed(6);
+            return `      <trkpt lat="${lat}" lon="${lon}"><time>${isoTime}</time></trkpt>`;
+        })
+        .join('\n');
+
+    const dateTag = new Date(endMs).toISOString().slice(0, 10);
+    const gpxXml = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="treximo" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Tréximo ${Number(run?.distanceKm || 0).toFixed(2)} km</name>
+    <time>${new Date(startMs).toISOString()}</time>
+  </metadata>
+  <trk>
+    <name>Corrida Tréximo (${run?.paceLabel || '--:--/KM'})</name>
+    <type>running</type>
+    <trkseg>
+${trkpts}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+    const blob = new Blob([gpxXml], { type: 'application/gpx+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `treximo-corrida-${dateTag}.gpx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('GPX exportado.', 2400, 'volt');
+}
+
 export function createRunTrackerController({
     supabase,
-    isDemoMode,
     getCurrentUser,
     getActiveGroupCode,
+    liveRunController,
     onClose,
     onFinishRun
 }) {
     const backBtn = document.getElementById('runBackBtn');
+    const audioToggleBtn = document.getElementById('runAudioToggleBtn');
     const gpsStatusEl = document.getElementById('runGpsStatus');
     const distanceEl = document.getElementById('runDistanceValue');
     const timerEl = document.getElementById('runTimerValue');
@@ -232,16 +264,115 @@ export function createRunTrackerController({
     const routeEmptyEl = document.getElementById('runRouteEmpty');
     const startPauseBtn = document.getElementById('runStartPauseBtn');
     const finishBtn = document.getElementById('runFinishBtn');
-    const simStepBtn = document.getElementById('runSimStepBtn');
+    const finishLabelEl = finishBtn?.querySelector('.run-finish-label') || finishBtn;
 
     let isRunning = false;
     let elapsedSeconds = 0;
     let distanceKm = 0;
     let lastCoords = null;
     let routePoints = [];
-    let demoStepIdx = 0;
+    let splits = [];
+    let lastSplitKm = 0;
+    let lastSplitElapsedSec = 0;
     let tickInterval = null;
     let geoWatchId = null;
+    let wakeLock = null;
+    let holdTimer = null;
+    let audioEnabled = localStorage.getItem(AUDIO_COACH_KEY) !== 'false';
+
+    function syncAudioToggleUI() {
+        if (!audioToggleBtn) return;
+        audioToggleBtn.classList.toggle('is-active', audioEnabled);
+        audioToggleBtn.classList.toggle('is-muted', !audioEnabled);
+        audioToggleBtn.setAttribute('aria-pressed', String(audioEnabled));
+    }
+
+    syncAudioToggleUI();
+
+    if (audioToggleBtn) {
+        audioToggleBtn.addEventListener('click', () => {
+            audioEnabled = !audioEnabled;
+            localStorage.setItem(AUDIO_COACH_KEY, String(audioEnabled));
+            syncAudioToggleUI();
+            showToast(audioEnabled ? 'Áudio ativado.' : 'Áudio desativado.', 2000, 'light');
+            if (!audioEnabled && window.speechSynthesis) {
+                window.speechSynthesis.cancel();
+            }
+        });
+    }
+
+    function speakCoach(text) {
+        if (!audioEnabled || !window.speechSynthesis || !text) return;
+        try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'pt-PT';
+            utter.rate = 1.02;
+            const voices = window.speechSynthesis.getVoices?.() || [];
+            const ptVoice =
+                voices.find((v) => v.lang?.toLowerCase() === 'pt-pt') ||
+                voices.find((v) => v.lang?.toLowerCase().startsWith('pt'));
+            if (ptVoice) utter.voice = ptVoice;
+            window.speechSynthesis.speak(utter);
+        } catch {
+            // Ignore speech synthesis errors on restricted browsers
+        }
+    }
+
+    async function requestWakeLock() {
+        if (!navigator.wakeLock?.request || wakeLock) return;
+        try {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener?.('release', () => {
+                wakeLock = null;
+            });
+        } catch {
+            wakeLock = null;
+        }
+    }
+
+    function releaseWakeLock() {
+        if (!wakeLock) return;
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isRunning) {
+            requestWakeLock();
+        }
+    });
+
+    function getCurrentPaceLabel() {
+        if (distanceKm >= 0.05 && elapsedSeconds > 0) {
+            const paceSec = Math.round(elapsedSeconds / distanceKm);
+            return `${formatPaceFromSeconds(Math.min(paceSec, 3599))} /km`;
+        }
+        return '--:-- /km';
+    }
+
+    function checkKmSplits() {
+        const crossedKm = Math.floor(distanceKm);
+        while (crossedKm > lastSplitKm) {
+            const kmNum = lastSplitKm + 1;
+            const splitSec = Math.max(1, elapsedSeconds - lastSplitElapsedSec);
+            lastSplitKm = kmNum;
+            lastSplitElapsedSec = elapsedSeconds;
+            splits.push({ km: kmNum, splitSec, cumSec: elapsedSeconds });
+
+            const mins = Math.floor(splitSec / 60);
+            const secs = splitSec % 60;
+            navigator.vibrate?.([100, 60, 100]);
+            speakCoach(
+                `Quilómetro ${kmNum}. Ritmo ${mins} e ${secs}.`
+            );
+            showToast(
+                `KM ${kmNum} · ${formatPaceFromSeconds(splitSec)}/km`,
+                2800,
+                'volt'
+            );
+        }
+    }
 
     function updateRouteDisplay() {
         const hasRoute = routePoints.length >= 2;
@@ -253,15 +384,18 @@ export function createRunTrackerController({
         if (distanceEl) distanceEl.textContent = distanceKm.toFixed(2);
         if (timerEl) timerEl.textContent = formatDuration(elapsedSeconds);
 
+        const paceLabel = getCurrentPaceLabel();
         if (paceEl) {
-            if (distanceKm >= 0.05 && elapsedSeconds > 0) {
-                const paceSec = Math.round(elapsedSeconds / distanceKm);
-                paceEl.textContent = `${formatPaceFromSeconds(Math.min(paceSec, 3599))} /km`;
-            } else {
-                paceEl.textContent = '--:-- /km';
-            }
+            paceEl.textContent = paceLabel;
         }
         updateRouteDisplay();
+
+        if (isRunning && liveRunController) {
+            liveRunController.updateBroadcast({
+                distanceKm,
+                paceLabel: paceLabel.replace(/\s+/g, '').toUpperCase()
+            });
+        }
     }
 
     function setGpsBadge(text, active = false) {
@@ -272,7 +406,7 @@ export function createRunTrackerController({
 
     function startGeoWatch() {
         if (!navigator.geolocation) {
-            setGpsBadge('SEM GPS · MODO MANUAL', false);
+            setGpsBadge('SEM GPS NESTE DISPOSITIVO', false);
             return;
         }
 
@@ -294,6 +428,7 @@ export function createRunTrackerController({
                         if (delta >= 0.005 && delta < 0.5) {
                             distanceKm += delta;
                             routePoints.push({ lat: latitude, lng: longitude });
+                            checkKmSplits();
                             updateDisplay();
                         }
                     } else {
@@ -303,7 +438,7 @@ export function createRunTrackerController({
                 lastCoords = { latitude, longitude };
             },
             () => {
-                setGpsBadge('GPS INDISPONÍVEL · USA +0.25 KM', false);
+                setGpsBadge('GPS INDISPONÍVEL', false);
             },
             { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
         );
@@ -339,63 +474,74 @@ export function createRunTrackerController({
 
     function startRun() {
         if (isRunning) return;
+        const isResume = elapsedSeconds > 0;
         isRunning = true;
         lastCoords = null;
         startGeoWatch();
+        requestWakeLock();
         stopTicker();
         tickInterval = setInterval(() => {
             elapsedSeconds++;
             updateDisplay();
         }, 1000);
         updateControlsUI();
+        liveRunController?.startBroadcast({
+            distanceKm,
+            paceLabel: getCurrentPaceLabel().replace(/\s+/g, '').toUpperCase()
+        });
+        speakCoach(isResume ? 'Treino retomado.' : 'Treino iniciado.');
     }
 
-    function pauseRun() {
+    function pauseRun({ silent = false } = {}) {
+        const wasRunning = isRunning;
         isRunning = false;
         stopTicker();
         stopGeoWatch();
+        releaseWakeLock();
         updateControlsUI();
+        if (wasRunning && !silent) {
+            speakCoach('Em pausa.');
+        }
+    }
+
+    function cancelHoldFinish() {
+        if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+        }
+        if (finishBtn) finishBtn.classList.remove('is-holding');
+        if (finishLabelEl) finishLabelEl.textContent = 'Segurar para Terminar';
     }
 
     function reset() {
-        pauseRun();
+        cancelHoldFinish();
+        pauseRun({ silent: true });
+        liveRunController?.stopBroadcast();
         elapsedSeconds = 0;
         distanceKm = 0;
         lastCoords = null;
         routePoints = [];
-        demoStepIdx = 0;
+        splits = [];
+        lastSplitKm = 0;
+        lastSplitElapsedSec = 0;
         setGpsBadge('PRONTO PARA CORRER', false);
         updateDisplay();
         updateControlsUI();
+    }
+
+    function receiveCheer(fromName) {
+        if (!isRunning && elapsedSeconds === 0) return;
+        const sender = String(fromName || 'Colega');
+        navigator.vibrate?.([80, 50, 140]);
+        playCheerChime();
+        showToast(`${sender} enviou-te apoio.`, 3000, 'volt');
+        speakCoach(`Apoio de ${sender}.`);
     }
 
     if (startPauseBtn) {
         startPauseBtn.addEventListener('click', () => {
             if (isRunning) pauseRun();
             else startRun();
-        });
-    }
-
-    if (simStepBtn) {
-        simStepBtn.addEventListener('click', () => {
-            if (!isRunning && elapsedSeconds === 0) {
-                startRun();
-            }
-            if (routePoints.length === 0) {
-                routePoints.push(DEMO_LOOP_COORDS[0]);
-                demoStepIdx = 1;
-            }
-            const nextPt = DEMO_LOOP_COORDS[demoStepIdx % DEMO_LOOP_COORDS.length];
-            routePoints.push({
-                lat: nextPt.lat + (Math.random() - 0.5) * 0.00025,
-                lng: nextPt.lng + (Math.random() - 0.5) * 0.00025
-            });
-            demoStepIdx++;
-            distanceKm += 0.25;
-            elapsedSeconds += 78;
-            setGpsBadge('TRAÇADO GPS ATIVO', true);
-            updateDisplay();
-            updateControlsUI();
         });
     }
 
@@ -406,54 +552,89 @@ export function createRunTrackerController({
         });
     }
 
-    if (finishBtn) {
-        finishBtn.addEventListener('click', async () => {
-            pauseRun();
-            const finalKm = Number(distanceKm.toFixed(2));
-            const finalSec = elapsedSeconds;
-            const avgPaceSec = finalKm >= 0.05 ? Math.round(finalSec / finalKm) : 315;
-            const paceLabel = `${formatPaceFromSeconds(Math.min(avgPaceSec, 3599)) || '05:15'}/KM`;
-            const finalRoute = [...routePoints];
+    async function completeRun() {
+        cancelHoldFinish();
+        pauseRun({ silent: true });
+        liveRunController?.stopBroadcast();
 
-            const prevRuns = getCompletedRunsCount();
-            localStorage.setItem(LOCAL_RUNS_KEY, String(prevRuns + 1));
+        const finalKm = Number(distanceKm.toFixed(2));
+        const finalSec = elapsedSeconds;
+        const avgPaceSec = finalKm >= 0.05 ? Math.round(finalSec / finalKm) : 0;
+        const paceLabel = avgPaceSec > 0
+            ? `${formatPaceFromSeconds(Math.min(avgPaceSec, 3599))}/KM`
+            : '--:--/KM';
+        const finalRoute = [...routePoints];
+        const finalSplits = [...splits];
 
-            const runRecord = {
-                id: `run-${Date.now()}`,
-                distanceKm: finalKm,
-                durationSec: finalSec,
-                paceLabel,
-                routePoints: finalRoute,
-                createdAt: new Date().toISOString()
-            };
-            saveRunToHistory(runRecord);
+        speakCoach(`Treino concluído. ${finalKm.toFixed(2)} quilómetros.`);
 
-            if (!isDemoMode() && supabase) {
-                try {
-                    const user = getCurrentUser();
-                    await supabase.from('runs').insert([
-                        {
-                            user_id: user?.id || null,
-                            group_code: getActiveGroupCode(),
-                            distance_km: finalKm,
-                            duration_sec: finalSec,
-                            avg_pace_sec: avgPaceSec,
-                            route_points: finalRoute
-                        }
-                    ]);
-                } catch (err) {
-                    console.warn('Corrida guardada localmente:', err);
+        const prevRuns = getCompletedRunsCount();
+        localStorage.setItem(LOCAL_RUNS_KEY, String(prevRuns + 1));
+
+        const runRecord = {
+            id: `run-${Date.now()}`,
+            distanceKm: finalKm,
+            durationSec: finalSec,
+            paceLabel,
+            routePoints: finalRoute,
+            splits: finalSplits,
+            createdAt: new Date().toISOString()
+        };
+        saveRunToHistory(runRecord);
+
+        if (supabase) {
+            try {
+                const user = getCurrentUser();
+                const basePayload = {
+                    user_id: user?.id || null,
+                    group_code: getActiveGroupCode(),
+                    distance_km: finalKm,
+                    duration_sec: finalSec,
+                    avg_pace_sec: avgPaceSec,
+                    route_points: finalRoute
+                };
+                const { error } = await supabase.from('runs').insert([
+                    { ...basePayload, splits: finalSplits }
+                ]);
+                if (error && String(error.message || '').includes('splits')) {
+                    await supabase.from('runs').insert([basePayload]);
                 }
+            } catch (err) {
+                console.warn('Corrida guardada localmente:', err);
             }
+        }
 
             reset();
-            showToast(`Corrida registada: ${finalKm.toFixed(2)} KM!`, 3000, 'volt');
+            showToast(`Corrida guardada · ${finalKm.toFixed(2)} km`, 2800, 'volt');
             onFinishRun(runRecord);
+        }
+
+    if (finishBtn) {
+        finishBtn.addEventListener('pointerdown', (e) => {
+            if (holdTimer) return;
+            e.preventDefault();
+            finishBtn.classList.add('is-holding');
+            if (finishLabelEl) finishLabelEl.textContent = 'A terminar...';
+            holdTimer = setTimeout(() => {
+                holdTimer = null;
+                completeRun();
+            }, HOLD_TO_FINISH_MS);
         });
+
+        const abortHold = () => {
+            if (!holdTimer) return;
+            cancelHoldFinish();
+            showToast('Mantém premido para terminar.', 2200, 'light');
+        };
+
+        finishBtn.addEventListener('pointerup', abortHold);
+        finishBtn.addEventListener('pointerleave', abortHold);
+        finishBtn.addEventListener('pointercancel', abortHold);
     }
 
     return {
         open: () => reset(),
-        reset
+        reset,
+        receiveCheer
     };
 }

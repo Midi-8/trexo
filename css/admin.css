@@ -6,11 +6,12 @@
     color: var(--text-main);
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    overflow: hidden;
     z-index: 100;
 }
 
 .admin-top-nav {
+    flex-shrink: 0;
     position: relative;
     display: flex;
     justify-content: space-between;
@@ -68,11 +69,14 @@
 }
 
 .admin-content-area {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     padding: 8px 20px 24px;
     display: flex;
     flex-direction: column;
     gap: 20px;
-    flex-grow: 1;
 }
 
 .admin-overview-card {
@@ -111,7 +115,11 @@
     font-style: italic;
     line-height: 0.9;
     font-variant-numeric: tabular-nums;
-    color: var(--accent-volt);
+    background: var(--brand-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: var(--accent-text);
 }
 
 .admin-card-subtitle {
@@ -160,7 +168,7 @@
 }
 
 .admin-pace-item.active-pace .admin-pace-header span {
-    color: var(--accent-volt);
+    color: var(--accent-text);
 }
 
 .admin-progress-bg {
@@ -185,19 +193,19 @@
 }
 
 .fill-coelho {
-    background-color: var(--text-main);
+    background-color: var(--brand-violet);
 }
 
 .fill-medio {
-    background-color: var(--accent-volt);
+    background-color: var(--brand-blue);
 }
 
 .fill-social {
-    background-color: var(--text-secondary);
+    background-color: var(--brand-mint);
 }
 
 .fill-caminhada {
-    background-color: #555558;
+    background-color: var(--text-muted);
 }
 
 /* Captain Training Editor */
@@ -220,7 +228,7 @@
 .admin-input {
     width: 100%;
     height: 46px;
-    background-color: #0D0D0F;
+    background-color: var(--bg-primary);
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
     padding: 0 14px;
@@ -229,11 +237,11 @@
     font-size: 0.86rem;
     font-weight: 500;
     outline: none;
-    transition: border-color 0.2s;
+    transition: border-color 0.2s var(--ease-brand);
 }
 
 .admin-input:focus {
-    border-color: var(--accent-volt);
+    border-color: var(--brand-blue);
 }
 
 .admin-secondary-btn {
@@ -241,8 +249,8 @@
     height: 46px;
     margin-top: 4px;
     background-color: transparent;
-    color: var(--accent-volt);
-    border: 1px solid rgba(202, 255, 51, 0.45);
+    color: var(--accent-text);
+    border: 1px solid var(--accent-border);
     border-radius: 999px;
     font-family: var(--font-ui);
     font-size: 0.8rem;
@@ -250,12 +258,12 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
-    transition: background-color 0.2s, color 0.2s;
+    transition: background-color 0.2s var(--ease-brand), color 0.2s var(--ease-brand);
 }
 
 .admin-secondary-btn:active {
-    background-color: var(--accent-volt);
-    color: #0A0A0A;
+    background: var(--brand-cta-gradient);
+    color: #FFFFFF;
 }
 
 .admin-secondary-btn:disabled {
@@ -269,12 +277,19 @@
     gap: 8px;
 }
 
+.admin-sched-empty {
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    padding: 8px 4px;
+}
+
 .admin-sched-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    background-color: #0D0D0F;
+    background-color: var(--bg-primary);
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
     padding: 10px 12px;
@@ -308,16 +323,18 @@
 }
 
 .admin-bottom-action {
+    flex-shrink: 0;
     width: 100%;
-    padding: 10px 20px calc(22px + var(--safe-bottom));
-    margin-top: auto;
+    padding: 12px 20px calc(20px + var(--safe-bottom));
+    background-color: var(--bg-primary);
+    border-top: 1px solid var(--border-subtle);
     z-index: 10;
 }
 
 .admin-massive-cta {
     width: 100%;
-    background-color: var(--accent-volt);
-    color: #0A0A0A;
+    background: var(--brand-cta-gradient);
+    color: #FFFFFF;
     border: none;
     border-radius: 999px;
     padding: 16px 20px;
@@ -327,7 +344,8 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    transition: transform 0.15s, opacity 0.2s;
+    box-shadow: 0 12px 28px -6px var(--accent-cta-shadow);
+    transition: transform 0.15s var(--ease-brand), opacity 0.2s;
 }
 
 .admin-massive-cta:active {

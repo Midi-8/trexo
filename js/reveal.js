@@ -3,6 +3,15 @@
 import { showToast } from './ui.js';
 import { drawRouteOnCanvas, renderRouteSvg } from './run.js';
 
+function sanitizePhotoUrl(rawUrl) {
+    const url = String(rawUrl || '').trim();
+    if (!url) return '';
+    if (/^(https?:\/\/|data:image\/[a-z0-9.+-]+;base64,)/i.test(url)) {
+        return url.replace(/["'()\\\r\n]/g, '');
+    }
+    return '';
+}
+
 function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -39,11 +48,19 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     canvas.height = height;
     const ctx = canvas.getContext('2d');
 
-    // Background fallback gradient
+    // Background fallback gradient (MIDI8 Obsidian + subtle top aurora)
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, '#141416');
-    bgGrad.addColorStop(1, '#0A0A0A');
+    bgGrad.addColorStop(0, '#131A2A');
+    bgGrad.addColorStop(0.55, '#0B0F17');
+    bgGrad.addColorStop(1, '#070A10');
     ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const auroraGrad = ctx.createRadialGradient(width * 0.22, height * 0.14, 20, width * 0.5, height * 0.16, 640);
+    auroraGrad.addColorStop(0, 'rgba(192, 21, 255, 0.22)');
+    auroraGrad.addColorStop(0.5, 'rgba(0, 105, 248, 0.16)');
+    auroraGrad.addColorStop(1, 'rgba(0, 232, 178, 0)');
+    ctx.fillStyle = auroraGrad;
     ctx.fillRect(0, 0, width, height);
 
     // Draw photo cover-cropped if available
@@ -68,19 +85,20 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
 
-    // Top NRC-style italic condensed wordmark "TRÉXIMO"
-    ctx.font = 'italic 800 68px "Barlow Condensed", Inter, sans-serif';
+    // Top italic wordmark "Tréximo" with MIDI8 multicolor fade on "T"
+    ctx.font = 'italic 800 66px Inter, sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = '#F5F5F7';
     const xLogo = 72;
     const yLogo = 108;
-    ctx.fillText('TR', xLogo, yLogo);
-    const wTr = ctx.measureText('TR').width;
-    ctx.fillStyle = '#CAFF33';
-    ctx.fillText('É', xLogo + wTr, yLogo);
-    const wE = ctx.measureText('É').width;
-    ctx.fillStyle = '#F5F5F7';
-    ctx.fillText('XIMO', xLogo + wTr + wE, yLogo);
+    const wT = ctx.measureText('T').width;
+    const tGrad = ctx.createLinearGradient(xLogo, yLogo, xLogo + wT + 14, yLogo + 64);
+    tGrad.addColorStop(0, '#C015FF');
+    tGrad.addColorStop(0.48, '#0069F8');
+    tGrad.addColorStop(1, '#00E8B2');
+    ctx.fillStyle = tGrad;
+    ctx.fillText('T', xLogo, yLogo);
+    ctx.fillStyle = '#FAFAF9';
+    ctx.fillText('réximo', xLogo + wT - 2, yLogo);
 
     // Strava-style glowing Volt GPS route trace in the center stage if present
     if (Array.isArray(routePoints) && routePoints.length >= 2) {
@@ -99,24 +117,28 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     const cardH = 300;
 
     drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
-    ctx.fillStyle = 'rgba(20, 20, 22, 0.8)';
+    ctx.fillStyle = 'rgba(11, 15, 23, 0.84)';
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = 'rgba(202, 255, 51, 0.42)';
+    const cardStroke = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    cardStroke.addColorStop(0, 'rgba(192, 21, 255, 0.55)');
+    cardStroke.addColorStop(0.5, 'rgba(0, 105, 248, 0.5)');
+    cardStroke.addColorStop(1, 'rgba(0, 232, 178, 0.55)');
+    ctx.strokeStyle = cardStroke;
     ctx.stroke();
 
     // Tag
-    ctx.fillStyle = '#8E8E93';
+    ctx.fillStyle = '#94A3B8';
     ctx.font = '700 28px Inter, sans-serif';
     ctx.fillText(tagText, cardX + 48, cardY + 46);
 
     // Distance / Headline
-    ctx.fillStyle = '#F5F5F7';
+    ctx.fillStyle = '#FAFAF9';
     ctx.font = 'italic 800 116px "Barlow Condensed", Inter, sans-serif';
     ctx.fillText(distanceText, cardX + 48, cardY + 92);
 
     // Pace
-    ctx.fillStyle = '#CAFF33';
+    ctx.fillStyle = '#00E8B2';
     ctx.font = '700 36px Inter, sans-serif';
     ctx.fillText(paceText, cardX + 48, cardY + 226);
 
@@ -135,25 +157,26 @@ export function createRevealController({ onBack }) {
 
     let currentRevealData = {
         photoUrl: '',
-        tagText: 'TRÉXIMO • LISBOA',
-        distanceText: '12.4 KM',
-        paceText: 'PACE MÉDIO: 5:15/KM',
+        tagText: 'TRÉXIMO',
+        distanceText: '',
+        paceText: '',
         routePoints: []
     };
 
     function setData({ photoUrl, tagText, distanceText, paceText, routePoints = [] }) {
+        const safePhotoUrl = sanitizePhotoUrl(photoUrl);
         currentRevealData = {
-            photoUrl: photoUrl || '',
-            tagText: tagText || 'TRÉXIMO • LISBOA',
+            photoUrl: safePhotoUrl,
+            tagText: tagText || 'TRÉXIMO',
             distanceText: distanceText || 'TREINO CONCLUÍDO',
-            paceText: paceText || 'PACE MÉDIO: 5:15/KM',
+            paceText: paceText || '',
             routePoints: Array.isArray(routePoints) ? routePoints : []
         };
 
         if (revPhotoPlaceholder) {
-            revPhotoPlaceholder.style.backgroundImage = photoUrl
-                ? `url("${photoUrl}")`
-                : 'radial-gradient(circle at 50% 35%, #1d260b 0%, #0A0A0A 75%)';
+            revPhotoPlaceholder.style.backgroundImage = safePhotoUrl
+                ? `url("${safePhotoUrl}")`
+                : 'radial-gradient(circle at 20% 18%, rgba(192, 21, 255, 0.25) 0%, transparent 45%), radial-gradient(circle at 80% 20%, rgba(0, 232, 178, 0.2) 0%, transparent 45%), linear-gradient(160deg, #131A2A 0%, #0B0F17 80%)';
         }
         if (revRouteSvg) {
             const hasRoute = currentRevealData.routePoints.length >= 2;
@@ -210,7 +233,7 @@ export function createRevealController({ onBack }) {
                         title: 'tréximo',
                         text: currentRevealData.tagText
                     });
-                    showToast('STORY PARTILHADA COM SUCESSO.', 3000, 'volt');
+                    showToast('Story partilhada.', 2600, 'volt');
                     return;
                 }
 
@@ -223,7 +246,7 @@ export function createRevealController({ onBack }) {
                 a.remove();
                 setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
 
-                showToast('STORY GUARDADA! ABRE NO INSTAGRAM.', 3500, 'volt');
+                showToast('Story guardada.', 2800, 'volt');
             } catch (err) {
                 if (err?.name === 'AbortError') return;
                 console.error('Erro ao gerar story:', err);

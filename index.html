@@ -15,80 +15,106 @@
     <meta property="og:locale" content="pt_PT">
 
     <!-- PWA / Native App Feel Meta Tags -->
-    <meta name="theme-color" content="#0A0A0A">
+    <meta name="theme-color" content="#FAFAF9">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-capable" content="yes">
     <link rel="manifest" href="manifest.json">
-    <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+    <link rel="icon" type="image/svg+xml" href="assets/logo-mark.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
-    <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 
     <title>tréximo</title>
 
-    <!-- Early Connections & Module Preloads (Eliminate Waterfalls) -->
+    <script>
+        if (
+            'serviceWorker' in navigator &&
+            (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+        ) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+                if (regs.length === 0) return;
+                Promise.all(regs.map(function (r) { return r.unregister(); }))
+                    .then(function () {
+                        if (!('caches' in window)) return;
+                        return caches.keys().then(function (keys) {
+                            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                        });
+                    })
+                    .then(function () {
+                        if (!sessionStorage.getItem('treximo_sw_reset')) {
+                            sessionStorage.setItem('treximo_sw_reset', '1');
+                            location.reload();
+                        }
+                    });
+            });
+        }
+    </script>
+
+    <!-- Early Connections -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="dns-prefetch" href="https://images.unsplash.com">
-    <link rel="modulepreload" href="js/app.js?v=10">
-    <link rel="modulepreload" href="js/supabase.js">
-    <link rel="modulepreload" href="js/ui.js">
-    <link rel="modulepreload" href="js/groups.js">
-    <link rel="modulepreload" href="js/home.js">
-    <link rel="modulepreload" href="js/profile.js">
 
     <link
-        href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800&display=swap"
         rel="stylesheet">
 
-    <!-- Critical above-the-fold CSS -->
-    <link rel="stylesheet" href="css/global.css?v=10">
-    <link rel="stylesheet" href="css/onboarding.css?v=10">
-    <link rel="stylesheet" href="css/grupo.css?v=10">
-
-    <!-- Non-blocking secondary view CSS -->
-    <link rel="stylesheet" href="css/camera.css?v=10" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/reveal.css?v=10" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/feed.css?v=10" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/admin.css?v=10" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/run.css?v=10" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/leaderboard.css?v=10" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/profile.css?v=10" media="print" onload="this.media='all'">
-    <noscript>
-        <link rel="stylesheet" href="css/camera.css?v=10">
-        <link rel="stylesheet" href="css/reveal.css?v=10">
-        <link rel="stylesheet" href="css/feed.css?v=10">
-        <link rel="stylesheet" href="css/admin.css?v=10">
-        <link rel="stylesheet" href="css/run.css?v=10">
-        <link rel="stylesheet" href="css/leaderboard.css?v=10">
-        <link rel="stylesheet" href="css/profile.css?v=10">
-    </noscript>
+    <!-- Stylesheets (bundled & minified by Vite) -->
+    <link rel="stylesheet" href="./css/global.css">
+    <link rel="stylesheet" href="./css/onboarding.css">
+    <link rel="stylesheet" href="./css/grupo.css">
+    <link rel="stylesheet" href="./css/camera.css">
+    <link rel="stylesheet" href="./css/reveal.css">
+    <link rel="stylesheet" href="./css/feed.css">
+    <link rel="stylesheet" href="./css/admin.css">
+    <link rel="stylesheet" href="./css/run.css">
+    <link rel="stylesheet" href="./css/leaderboard.css">
+    <link rel="stylesheet" href="./css/profile.css">
+    <link rel="stylesheet" href="./css/group-hub.css">
 </head>
 
 <body>
 
-    <button id="devTriggerAlarm" class="dev-trigger-btn hidden" type="button">DEV: ALARM</button>
-
     <div id="globalToast" class="global-toast hidden" role="status" aria-live="polite"></div>
 
+    <!-- GLOBAL QR INVITE MODAL (available from any view) -->
+    <div id="inviteModalOverlay" class="invite-modal-overlay" aria-hidden="true"></div>
+    <div id="inviteModal" class="invite-modal-card" role="dialog" aria-modal="true" aria-labelledby="inviteModalGroupBadge" aria-hidden="true">
+        <button type="button" id="inviteModalCloseBtn" class="invite-modal-close" aria-label="Fechar">✕</button>
+        <div class="invite-modal-brand"><span class="brand-t">T</span>réximo</div>
+        <span id="inviteModalGroupBadge" class="group-badge">GRUPO</span>
+        <div class="invite-qr-frame">
+            <canvas id="inviteQrCanvas"></canvas>
+        </div>
+        <p class="invite-qr-hint">Aponta a câmara para entrar no grupo</p>
+        <div id="inviteLinkPreview" class="invite-link-preview"></div>
+        <div class="invite-modal-actions">
+            <button type="button" id="inviteStoryCardBtn" class="onboarding-btn">Guardar cartão de convite</button>
+            <div class="invite-actions-row">
+                <button type="button" id="inviteCopyLinkBtn" class="outline-btn">Copiar Link</button>
+                <button type="button" id="inviteNativeShareBtn" class="outline-btn">Partilhar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- VIEW 0: LOADING SPLASH -->
-    <section id="view-loading" class="spa-view" aria-label="A carregar">
+    <section id="view-loading" class="spa-view has-aurora" aria-label="A carregar">
         <div class="loading-brand">
-            <div class="loading-logo">TR<span class="accent-volt">É</span>XIMO</div>
+            <div class="loading-logo"><span class="brand-t">T</span>réximo</div>
             <div class="loading-spinner" aria-hidden="true"></div>
         </div>
     </section>
 
     <!-- VIEW: ONBOARDING / AUTH -->
-    <section id="view-onboarding" class="spa-view hidden">
+    <section id="view-onboarding" class="spa-view has-aurora hidden">
         <main class="onboarding-content">
-            <div class="onboarding-brand-mark">TR<span class="accent-volt">É</span>XIMO</div>
+            <div class="onboarding-brand-mark"><span class="brand-t">T</span>réximo</div>
 
             <div class="onboarding-header">
                 <div id="inviteNoticeBanner" class="invite-banner hidden"></div>
                 <h1 class="onboarding-title">CORRE COM O TEU GRUPO.</h1>
-                <p class="onboarding-subtitle">Entra na tua conta para registar ritmos, streaks e momentos ao vivo.</p>
+                <p class="onboarding-subtitle">Combina treinos, regista corridas e acompanha o teu grupo.</p>
             </div>
 
             <form id="authForm" class="onboarding-form" novalidate>
@@ -114,19 +140,18 @@
                     </div>
 
                     <button type="button" id="loginGoogleBtn" class="outline-btn">Continuar com Google</button>
-                    <button type="button" id="demoLoginBtn" class="outline-btn demo-outline-btn">Entrar sem conta (Demo)</button>
                 </div>
             </form>
         </main>
     </section>
 
     <!-- VIEW: COMPLETE / EDIT PROFILE -->
-    <section id="view-complete-profile" class="spa-view hidden">
+    <section id="view-complete-profile" class="spa-view has-aurora hidden">
         <main class="onboarding-content">
             <div class="onboarding-header">
                 <span class="overline-label">PERFIL DE ATLETA</span>
-                <h1 id="profileTitle" class="onboarding-title">QUASE LÁ</h1>
-                <p id="profileSubtitle" class="onboarding-subtitle">Configura os teus dados base e o código do teu grupo.</p>
+                <h1 id="profileTitle" class="onboarding-title">O TEU PERFIL</h1>
+                <p id="profileSubtitle" class="onboarding-subtitle">Preenche os teus dados para entrar no grupo.</p>
             </div>
 
             <form id="profileForm" class="onboarding-form" novalidate>
@@ -181,15 +206,16 @@
         </main>
     </section>
 
-    <!-- VIEW 1: HOME (GRUPO — NRC INSPIRED) -->
-    <section id="view-home" class="spa-view hidden">
+    <!-- VIEW 1: HOME (PRINCIPAL) -->
+    <section id="view-home" class="spa-view has-aurora hidden">
         <header class="home-top-nav">
             <button type="button" id="homeProfileBtn" class="home-avatar-btn" aria-label="Abrir perfil de atleta"></button>
 
-            <div class="nav-tabs-group">
-                <button type="button" id="navHomeFy" class="home-nav-tab text-secondary">FY</button>
-                <button type="button" id="navHomeGrupo" class="home-nav-tab active">GRUPO</button>
-            </div>
+            <nav class="nav-tabs-group" aria-label="Navegação principal">
+                <button type="button" class="home-nav-tab text-secondary" data-main-tab="feed">FY</button>
+                <button type="button" class="home-nav-tab active" data-main-tab="home">INÍCIO</button>
+                <button type="button" class="home-nav-tab text-secondary" data-main-tab="group">GRUPO</button>
+            </nav>
 
             <button type="button" id="adminTriggerBtn" class="nav-icon-btn" aria-label="Painel do Capitão">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -224,9 +250,10 @@
                             aria-label="Editar perfil e grupo"></button>
                     </div>
                 </div>
-                <h1 id="homeHeroTitle" class="home-hero-title">TREINO DE TERÇA</h1>
-                <p id="homeHeroSubtitle" class="home-hero-subtitle">19:30 &bull; Parque Eduardo VII</p>
-                <div id="homeScheduleStrip" class="home-schedule-strip" aria-label="Calendário semanal"></div>
+                <h1 id="homeHeroTitle" class="home-hero-title">SEM TREINO AGENDADO</h1>
+                <p id="homeHeroSubtitle" class="home-hero-subtitle">Sem treino marcado de momento</p>
+                <div id="homeWeatherPill" class="home-weather-pill hidden" aria-live="polite"></div>
+                <div id="homeScheduleStrip" class="home-schedule-strip hidden" aria-label="Calendário semanal"></div>
             </section>
 
             <section class="home-metric-card">
@@ -239,16 +266,16 @@
                         Correr
                     </button>
                 </div>
-                <div id="homeMonthlyKm" class="home-massive-number">1 240 KM</div>
+                <div id="homeMonthlyKm" class="home-massive-number">0 KM</div>
                 <div class="home-progress-bg">
                     <div id="homeProgressFill" class="home-progress-fill"></div>
                 </div>
-                <span id="homeMonthlyGoal" class="home-card-goal">META 1 500 KM</span>
+                <span id="homeMonthlyGoal" class="home-card-goal">SEM META DEFINIDA</span>
             </section>
 
             <section class="home-streak-section">
                 <div class="section-header-row">
-                    <span class="overline-label">EM FORMA NO GRUPO</span>
+                    <span class="overline-label">MAIS ASSÍDUOS</span>
                     <button type="button" id="openLeaderboardBtn" class="section-link-btn">Ranking &rarr;</button>
                 </div>
                 <div id="homeStreakRow" class="home-avatar-row"></div>
@@ -267,7 +294,7 @@
             </button>
 
             <button type="button" id="homeInButton" class="home-massive-cta" aria-label="Confirmar presença no treino">
-                IN
+                VOU
             </button>
 
             <button type="button" id="inviteGroupBtn" class="dock-side-btn hidden" aria-label="Convidar para o grupo">
@@ -319,7 +346,7 @@
                 <div class="cam-pulsing-circle"></div>
                 <span id="camCountdown" class="cam-countdown-text">01:00</span>
             </div>
-            <div class="cam-logo">TR<span class="cam-logo-accent">É</span>XIMO</div>
+            <div class="cam-logo"><span class="brand-t">T</span>réximo</div>
             <button type="button" id="camCloseBtn" class="cam-close-btn" aria-label="Fechar câmara">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" aria-hidden="true">
@@ -337,9 +364,9 @@
 
             <div class="cam-mission-overlay">
                 <div class="cam-mission-head">
-                    <h2 class="cam-mission-title">É O TEU TRÉXIMO</h2>
+                    <h2 class="cam-mission-title">FOTO DO GRUPO</h2>
                     <button type="button" id="camShuffleMissionBtn" class="cam-shuffle-btn"
-                        aria-label="Sortear nova missão" title="Nova missão">
+                        aria-label="Trocar sugestão" title="Outra sugestão">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <polyline points="16 3 21 3 21 8" />
@@ -350,7 +377,7 @@
                         </svg>
                     </button>
                 </div>
-                <p id="camMissionText" class="cam-mission-text">Apanha pelo menos 3 pessoas com os pés no ar.</p>
+                <p id="camMissionText" class="cam-mission-text">Foto de grupo antes de arrancar.</p>
             </div>
         </div>
 
@@ -394,13 +421,13 @@
     <section id="view-reward" class="spa-view hidden">
         <div class="reward-header">
             <span class="overline-label">REGISTO DO GRUPO</span>
-            <h2 class="reward-title">MISSÃO CUMPRIDA</h2>
+            <h2 class="reward-title">FOTO PUBLICADA</h2>
         </div>
         <div class="reward-card">
             <img id="rewardImage" alt="Foto de Grupo" />
         </div>
         <div class="reward-actions">
-            <button type="button" id="rewardRevealBtn" class="onboarding-btn">Criar Story e Reagir</button>
+            <button type="button" id="rewardRevealBtn" class="onboarding-btn">Partilhar Story</button>
             <button type="button" id="rewardBackBtn" class="outline-btn">Voltar ao Grupo</button>
         </div>
     </section>
@@ -419,28 +446,36 @@
             <svg id="revRouteSvg" class="rev-route-svg hidden" viewBox="0 0 320 260" aria-label="Traçado GPS da corrida"></svg>
 
             <div class="rev-stamp">
-                <div class="rev-stamp-row tag">TRÉXIMO &bull; LISBOA</div>
-                <div class="rev-stamp-row distance">12.4 KM</div>
-                <div class="rev-stamp-row pace">PACE MÉDIO: 5:15/KM</div>
+                <div class="rev-stamp-row tag">TRÉXIMO</div>
+                <div class="rev-stamp-row distance">—</div>
+                <div class="rev-stamp-row pace"></div>
             </div>
         </div>
 
         <div class="rev-interaction-zone">
             <div class="rev-reaction-row">
-                <button type="button" class="rev-reaction-btn" aria-label="Reagir com fogo">
-                    <span class="emoji">🔥</span>
+                <button type="button" class="rev-reaction-btn" aria-label="Reagir com chama">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 2c.3 3.2-1.8 5.2-3.4 6.8C7.2 10.2 6 11.6 6 14a6 6 0 0 0 12 0c0-3.7-2.2-7.1-6-12z" />
+                    </svg>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
-                <button type="button" class="rev-reaction-btn" aria-label="Reagir com ténis">
-                    <span class="emoji">👟</span>
+                <button type="button" class="rev-reaction-btn" aria-label="Reagir com energia">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                    </svg>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
-                <button type="button" class="rev-reaction-btn" aria-label="Reagir com suor">
-                    <span class="emoji">💦</span>
+                <button type="button" class="rev-reaction-btn" aria-label="Gostar">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
-                <button type="button" class="rev-reaction-btn" aria-label="Reagir com foguetão">
-                    <span class="emoji">🚀</span>
+                <button type="button" class="rev-reaction-btn" aria-label="Destacar">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
                     <span class="rev-plus-one hidden">+1</span>
                 </button>
             </div>
@@ -449,13 +484,14 @@
         </div>
     </section>
 
-    <!-- VIEW 4: FEED (FY) -->
+    <!-- VIEW 4: FEED (ESQUERDA — FY) -->
     <section id="view-feed" class="spa-view hidden">
         <header class="feed-top-nav">
-            <div class="nav-tabs-group">
-                <button type="button" class="home-nav-tab active" id="navFeedFy">FY</button>
-                <button type="button" class="home-nav-tab text-secondary" id="navFeedGrupo">GRUPO</button>
-            </div>
+            <nav class="nav-tabs-group" aria-label="Navegação principal">
+                <button type="button" class="home-nav-tab active" data-main-tab="feed">FY</button>
+                <button type="button" class="home-nav-tab text-secondary" data-main-tab="home">INÍCIO</button>
+                <button type="button" class="home-nav-tab text-secondary" data-main-tab="group">GRUPO</button>
+            </nav>
         </header>
 
         <div id="feedScroller" class="feed-scroller"></div>
@@ -481,6 +517,139 @@
         </div>
     </section>
 
+    <!-- VIEW: GROUP HUB (DIREITA — CHAT AO VIVO + DETALHES DO GRUPO) -->
+    <section id="view-group" class="spa-view has-aurora hidden">
+        <header class="home-top-nav">
+            <button type="button" id="groupProfileBtn" class="home-avatar-btn" aria-label="Abrir perfil de atleta"></button>
+
+            <nav class="nav-tabs-group" aria-label="Navegação principal">
+                <button type="button" class="home-nav-tab text-secondary" data-main-tab="feed">FY</button>
+                <button type="button" class="home-nav-tab text-secondary" data-main-tab="home">INÍCIO</button>
+                <button type="button" class="home-nav-tab active" data-main-tab="group">GRUPO</button>
+            </nav>
+
+            <button type="button" id="groupHubInviteBtn" class="nav-icon-btn" aria-label="Convidar para o grupo" title="Convidar">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                    <polyline points="16 6 12 2 8 6" />
+                    <line x1="12" y1="2" x2="12" y2="15" />
+                </svg>
+            </button>
+        </header>
+
+        <div class="group-hub-subbar">
+            <div class="group-hub-meta">
+                <span id="groupHubCodeBadge" class="group-badge">GRUPO</span>
+                <span id="groupHubMembersCount" class="group-members-pill">0 atletas</span>
+            </div>
+
+            <div class="group-segment" role="tablist" aria-label="Secções do grupo">
+                <button type="button" id="groupTabChatBtn" class="group-segment-btn is-active" role="tab" aria-selected="true">Chat</button>
+                <button type="button" id="groupTabDetailsBtn" class="group-segment-btn" role="tab" aria-selected="false">Detalhes</button>
+            </div>
+        </div>
+
+        <!-- SUB-PANEL 1: LIVE GROUP CHAT -->
+        <div id="groupChatPanel" class="group-chat-panel">
+            <button type="button" id="groupPinnedBanner" class="group-pinned-banner" aria-label="Ver detalhes do próximo treino">
+                <span class="group-pinned-dot" aria-hidden="true"></span>
+                <span id="groupPinnedText" class="group-pinned-text">Sem treino agendado</span>
+                <span class="group-pinned-arrow" aria-hidden="true">→</span>
+            </button>
+
+            <div id="groupLiveRunStrip" class="group-live-strip hidden" aria-live="polite"></div>
+
+            <div id="groupMessagesList" class="group-messages-list" aria-live="polite"></div>
+
+            <div class="group-quick-chips" aria-label="Mensagens rápidas">
+                <button type="button" class="quick-chip-btn" data-quick-msg="Vou hoje">Vou hoje</button>
+                <button type="button" class="quick-chip-btn" data-quick-msg="Estou a caminho">A caminho</button>
+                <button type="button" class="quick-chip-btn" data-quick-msg="Onde nos encontramos?">Ponto de encontro?</button>
+            </div>
+
+            <form id="groupChatForm" class="group-chat-composer" novalidate>
+                <button type="button" id="groupOpenPollBtn" class="group-poll-trigger-btn" aria-label="Criar sondagem" title="Criar sondagem">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="20" x2="18" y2="10" />
+                        <line x1="12" y1="20" x2="12" y2="4" />
+                        <line x1="6" y1="20" x2="6" y2="14" />
+                    </svg>
+                </button>
+                <input type="text" id="groupChatInput" class="group-chat-input"
+                    placeholder="Escreve uma mensagem..." maxlength="500" autocomplete="off" required>
+                <button type="submit" id="groupChatSendBtn" class="group-chat-send-btn" aria-label="Enviar mensagem">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="22" y1="2" x2="11" y2="13" />
+                        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg>
+                </button>
+            </form>
+        </div>
+
+        <!-- SUB-PANEL 2: GROUP DETAILS (NEXT TRAINING, CONFIRMED, SCHEDULE, MEMBERS) -->
+        <div id="groupDetailsPanel" class="group-details-panel hidden">
+            <section class="group-detail-card">
+                <div class="section-header-row">
+                    <span class="overline-label">PRÓXIMO TREINO</span>
+                    <button type="button" id="groupDetailsIcsBtn" class="invite-pill-btn">Agendar</button>
+                </div>
+                <h2 id="groupDetailsTitle" class="group-details-title">SEM TREINO AGENDADO</h2>
+                <p id="groupDetailsSub" class="group-details-sub">Sem treino marcado de momento</p>
+                <p id="groupDetailsMission" class="group-details-mission hidden"></p>
+                <div id="groupWeatherBox" class="group-weather-box hidden"></div>
+            </section>
+
+            <section class="group-detail-card">
+                <div class="section-header-row">
+                    <span class="overline-label">CONFIRMADOS NO TREINO</span>
+                    <span id="groupDetailsConfirmedCount" class="group-count-badge">0</span>
+                </div>
+                <div id="groupConfirmedList" class="group-list-stack"></div>
+            </section>
+
+            <section class="group-detail-card">
+                <span class="overline-label">CALENDÁRIO SEMANAL</span>
+                <div id="groupDetailsScheduleList" class="group-list-stack"></div>
+            </section>
+
+            <section class="group-detail-card">
+                <div class="section-header-row">
+                    <span class="overline-label">MEMBROS DO GRUPO</span>
+                    <button type="button" id="groupDetailsInviteAction" class="section-link-btn">+ Convidar</button>
+                </div>
+                <div id="groupMembersList" class="group-list-stack"></div>
+            </section>
+        </div>
+
+        <!-- Poll Creator Bottom-Sheet -->
+        <div id="groupPollOverlay" class="home-modal-overlay" aria-hidden="true"></div>
+        <div id="groupPollModal" class="group-poll-sheet" role="dialog" aria-modal="true" aria-label="Nova Sondagem" aria-hidden="true">
+            <div class="home-modal-handle"></div>
+            <div class="comments-header">
+                <span class="overline-label">NOVA SONDAGEM</span>
+                <button type="button" id="groupPollCloseBtn" class="comments-close-btn" aria-label="Fechar">✕</button>
+            </div>
+            <div class="poll-templates-row" aria-label="Modelos rápidos">
+                <button type="button" class="quick-chip-btn" data-poll-template="dist">Distância?</button>
+                <button type="button" class="quick-chip-btn" data-poll-template="spot">Ponto de encontro?</button>
+                <button type="button" class="quick-chip-btn" data-poll-template="coffee">Café pós-treino?</button>
+            </div>
+            <form id="groupPollForm" class="poll-form" novalidate>
+                <input type="text" id="pollQuestionInput" class="admin-input" placeholder="Qual é a pergunta?" maxlength="160" autocomplete="off" required>
+                <div class="poll-options-inputs">
+                    <input type="text" id="pollOpt1" class="admin-input" placeholder="Opção 1" maxlength="60" autocomplete="off" required>
+                    <input type="text" id="pollOpt2" class="admin-input" placeholder="Opção 2" maxlength="60" autocomplete="off" required>
+                    <input type="text" id="pollOpt3" class="admin-input" placeholder="Opção 3 (opcional)" maxlength="60" autocomplete="off">
+                    <input type="text" id="pollOpt4" class="admin-input" placeholder="Opção 4 (opcional)" maxlength="60" autocomplete="off">
+                </div>
+                <button type="submit" id="pollSubmitBtn" class="onboarding-btn">Publicar Sondagem</button>
+            </form>
+        </div>
+    </section>
+
     <!-- VIEW: LIVE RUN TRACKER (GPS) -->
     <section id="view-run" class="spa-view hidden">
         <header class="run-top-bar">
@@ -491,7 +660,14 @@
                 </svg>
             </button>
             <div id="runGpsStatus" class="run-gps-pill">PRONTO PARA CORRER</div>
-            <div style="width: 38px;"></div>
+            <button type="button" id="runAudioToggleBtn" class="run-audio-btn is-active" aria-label="Alternar Coach de Áudio" aria-pressed="true" title="Coach de Áudio">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+            </button>
         </header>
 
         <div class="run-telemetry-stage">
@@ -512,16 +688,16 @@
             </div>
 
             <div class="run-route-stage">
-                <span id="runRouteEmpty" class="run-route-empty">O traçado GPS estilo Strava aparece aqui durante a corrida</span>
+                <span id="runRouteEmpty" class="run-route-empty">O percurso aparece aqui</span>
                 <svg id="runRouteSvg" class="run-route-svg" viewBox="0 0 300 120" aria-label="Traçado GPS ao vivo"></svg>
             </div>
-
-            <button type="button" id="runSimStepBtn" class="run-sim-btn">+0.25 km (simular rota GPS)</button>
         </div>
 
         <div class="run-controls">
             <button type="button" id="runStartPauseBtn" class="run-main-circle-btn">INICIAR</button>
-            <button type="button" id="runFinishBtn" class="run-finish-btn hidden">Terminar e Criar Story</button>
+            <button type="button" id="runFinishBtn" class="run-finish-btn hidden">
+                <span class="run-finish-label">Segurar para Terminar</span>
+            </button>
         </div>
     </section>
 
@@ -540,7 +716,7 @@
 
         <main class="leaderboard-content">
             <section class="leaderboard-section">
-                <span class="overline-label">AS TUAS CONQUISTAS</span>
+                <span class="overline-label">CONQUISTAS</span>
                 <div id="leaderboardBadgesGrid" class="badges-grid"></div>
             </section>
 
@@ -561,28 +737,41 @@
                 </svg>
             </button>
             <div class="admin-header-title">PERFIL DE ATLETA</div>
-            <button type="button" id="themeToggleBtn" class="admin-logout-btn">Modo Claro</button>
+            <button type="button" id="themeToggleBtn" class="admin-logout-btn">Modo Escuro</button>
         </header>
 
         <main class="profile-hub-content">
             <section class="profile-hero-card">
-                <div id="profileHubAvatar" class="profile-avatar-circle" aria-label="Avatar do atleta"></div>
+                <div class="profile-avatar-wrap">
+                    <div id="profileHubAvatar" class="profile-avatar-circle" role="button" tabindex="0" aria-label="Alterar foto ou avatar"></div>
+                    <button type="button" id="avatarPhotoBadgeBtn" class="avatar-photo-badge" aria-label="Escolher foto da galeria" title="Foto da galeria">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                            <circle cx="12" cy="13" r="4"/>
+                        </svg>
+                    </button>
+                    <input type="file" id="avatarPhotoInput" accept="image/*" class="hidden">
+                </div>
                 <h1 id="profileHubName" class="profile-hub-name">ATLETA</h1>
-                <p id="profileHubMeta" class="profile-hub-meta">Intermédio &middot; Grupo TRX01</p>
+                <p id="profileHubMeta" class="profile-hub-meta"></p>
 
                 <div class="profile-hero-actions">
                     <button type="button" id="profileEditDetailsBtn" class="invite-pill-btn">Editar dados / Grupo</button>
                 </div>
 
                 <div class="avatar-picker-block">
-                    <span class="overline-label">PERSONALIZAR AVATAR</span>
+                    <span class="overline-label">AVATAR</span>
+                    <div class="avatar-photo-actions">
+                        <button type="button" id="avatarUploadPhotoBtn" class="avatar-photo-btn">Foto da galeria</button>
+                        <button type="button" id="avatarRemovePhotoBtn" class="avatar-photo-remove-btn hidden">Remover foto</button>
+                    </div>
                     <div id="avatarIconsPicker" class="avatar-icons-row"></div>
                     <div id="avatarColorsPicker" class="avatar-colors-row"></div>
                 </div>
             </section>
 
             <form id="profilePrForm" class="profile-card" novalidate>
-                <span class="overline-label">PERSONAL RECORDS (PR)</span>
+                <span class="overline-label">RECORDES PESSOAIS</span>
                 <div class="pr-grid">
                     <label class="pr-box">
                         <span class="pr-dist">5 KM</span>
@@ -601,12 +790,12 @@
                         <input type="text" id="pr42kInput" class="pr-input" placeholder="3:55:00" autocomplete="off">
                     </label>
                 </div>
-                <button type="submit" class="admin-secondary-btn">Guardar Personal Records</button>
+                <button type="submit" class="admin-secondary-btn">Guardar recordes</button>
             </form>
 
             <section class="profile-card">
                 <div class="splits-slider-head">
-                    <span class="overline-label">CALCULADORA DE SPLITS</span>
+                    <span class="overline-label">RITMOS E PARCIAIS</span>
                     <span id="splitPaceValue" class="splits-pace-badge">05:15 /km</span>
                 </div>
                 <input type="range" id="splitPaceRange" class="splits-slider" min="210" max="480" step="5" value="315"
@@ -632,12 +821,22 @@
             </section>
 
             <section class="profile-card">
-                <span class="overline-label">KM NOS ÚLTIMOS 7 DIAS</span>
+                <span class="overline-label">OS MEUS TÉNIS</span>
+                <div id="profileShoesList" class="shoes-list"></div>
+                <form id="profileAddShoeForm" class="shoe-add-form" novalidate>
+                    <input type="text" id="shoeNameInput" class="shoe-input" placeholder="Modelo (ex: Pegasus 41)" maxlength="60" autocomplete="off" required>
+                    <input type="number" id="shoeMaxKmInput" class="shoe-input shoe-max-input" placeholder="600" min="100" max="2000" step="50" value="600" required>
+                    <button type="submit" class="shoe-add-btn">+ Adicionar</button>
+                </form>
+            </section>
+
+            <section class="profile-card">
+                <span class="overline-label">ÚLTIMOS 7 DIAS</span>
                 <div id="profileWeeklyChart" class="weekly-chart"></div>
             </section>
 
             <section class="profile-card">
-                <span class="overline-label">AS MINHAS CORRIDAS</span>
+                <span class="overline-label">CORRIDAS</span>
                 <div id="profileRunHistoryList" class="run-history-list"></div>
             </section>
         </main>
@@ -670,7 +869,7 @@
                         Convidar
                     </button>
                 </div>
-                <div id="adminCardTitle" class="admin-card-title">TREINO DE TERÇA</div>
+                <div id="adminCardTitle" class="admin-card-title">SEM TREINO AGENDADO</div>
                 <div class="admin-card-number">0</div>
                 <div class="admin-card-subtitle">ATLETAS CONFIRMADOS</div>
             </div>
@@ -738,7 +937,7 @@
                         step="10" required>
                 </div>
                 <input type="text" id="trainingMissionInput" class="admin-input"
-                    placeholder="Missão da Roleta (opcional — vazio sorteia)">
+                    placeholder="Sugestão para a foto (opcional)">
                 <button type="submit" id="saveTrainingBtn" class="admin-secondary-btn">Guardar Treino</button>
             </form>
 
@@ -757,7 +956,7 @@
                             <option value="DOM">DOM</option>
                         </select>
                         <input type="text" id="schedTimeInput" class="admin-input" placeholder="Hora (19:30)"
-                            value="19:30" required>
+                            required>
                     </div>
                     <input type="text" id="schedTitleInput" class="admin-input"
                         placeholder="Título (ex: SÉRIES NA PISTA)" required>
@@ -770,14 +969,12 @@
         <div class="admin-bottom-action">
             <button type="button" id="adminStartBtn" class="admin-massive-cta">
                 <span class="admin-cta-title">Iniciar Treino</span>
-                <span class="admin-cta-subtitle">Ativa a roleta fotográfica do grupo</span>
+                <span class="admin-cta-subtitle">Escolhe quem tira a foto do treino</span>
             </button>
         </div>
     </section>
 
-    <!-- Supabase JS CDN (deferred so HTML parsing is never blocked) -->
-    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/app.js?v=10"></script>
+    <script type="module" src="./js/app.js"></script>
 </body>
 
 </html>

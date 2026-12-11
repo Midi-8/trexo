@@ -40,7 +40,7 @@
     background-color: rgba(10, 10, 10, 0.6);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    color: var(--text-main);
+    color: #FAFAF9;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -50,7 +50,7 @@
 .rev-photo-placeholder {
     width: 100%;
     height: 100%;
-    background: linear-gradient(145deg, #141416, #222226);
+    background: linear-gradient(145deg, #121826, #0B0F17);
     background-size: cover;
     background-position: center;
 }
@@ -109,7 +109,7 @@
 .rev-stamp-row.tag {
     font-size: 0.68rem;
     font-weight: 700;
-    color: var(--text-secondary);
+    color: #94A3B8;
     letter-spacing: 0.14em;
     text-transform: uppercase;
 }
@@ -119,14 +119,14 @@
     font-size: 2.7rem;
     font-weight: 800;
     font-style: italic;
-    color: var(--text-main);
+    color: #FAFAF9;
     letter-spacing: 0.01em;
 }
 
 .rev-stamp-row.pace {
     font-size: 0.8rem;
     font-weight: 700;
-    color: var(--accent-volt);
+    color: var(--brand-mint);
     letter-spacing: 0.08em;
     font-variant-numeric: tabular-nums;
 }
@@ -161,13 +161,13 @@
     border-radius: 50%;
     background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    font-size: 1.45rem;
+    color: var(--text-main);
     cursor: pointer;
     position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
-    transition: transform 0.2s, background-color 0.2s, border-color 0.2s;
+    transition: transform 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
 .rev-reaction-btn:active {
@@ -175,15 +175,16 @@
 }
 
 .rev-reaction-btn.acted {
-    background-color: var(--accent-volt-dim);
-    border-color: var(--accent-volt);
+    background: var(--brand-soft-bg);
+    border-color: var(--accent-primary);
+    color: var(--accent-text);
     transform: scale(1.08);
 }
 
 .rev-plus-one {
     position: absolute;
     top: -18px;
-    color: var(--accent-volt);
+    color: var(--accent-text);
     font-family: var(--font-display);
     font-weight: 800;
     font-size: 1.2rem;
@@ -215,8 +216,8 @@
 .rev-share-btn {
     width: 100%;
     height: 54px;
-    background-color: var(--accent-volt);
-    color: #0A0A0A;
+    background: var(--brand-cta-gradient);
+    color: #FFFFFF;
     font-family: var(--font-ui);
     font-size: 0.88rem;
     font-weight: 700;
@@ -225,7 +226,8 @@
     border: none;
     border-radius: 999px;
     cursor: pointer;
-    transition: opacity 0.2s, transform 0.15s;
+    box-shadow: 0 10px 26px -6px var(--accent-cta-shadow);
+    transition: opacity 0.2s var(--ease-brand), transform 0.15s;
 }
 
 .rev-share-btn:active {

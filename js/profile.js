@@ -1,66 +1,161 @@
-// Athlete Profile Hub: Vector Avatars, Personal Records, Splits Calculator, 7-Day Chart, Run History, Theme & .ics Export
+// Athlete Profile Hub: Vector Avatars, Personal Records, Splits Calculator, Shoes, 7-Day Chart, Run History & GPX/ICS Export
 
 import { formatPaceFromSeconds } from './supabase.js';
-import { formatDuration, getRunHistory, renderRouteSvg } from './run.js';
+import { exportRunToGpx, formatDuration, getRunHistory, renderRouteSvg } from './run.js';
 import { showToast } from './ui.js';
 
 const AVATAR_STORAGE_KEY = 'treximo_avatar_config';
 const PRS_STORAGE_KEY = 'treximo_personal_records';
-const THEME_STORAGE_KEY = 'treximo_theme';
+const SHOES_STORAGE_KEY = 'treximo_shoes_v1';
+const THEME_STORAGE_KEY = 'treximo_theme_v2';
 
 export const AVATAR_ICONS = {
-    runner: `<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4" r="2"/><path d="M10 17l-2 4m6-4l3 4m-5-10l2 3 4 1m-9 1l3-5 3 1"/></svg>`,
-    bolt: `<svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-    flame: `<svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.3 3.2-1.8 5.2-3.4 6.8C7.2 10.2 6 11.6 6 14a6 6 0 0 0 12 0c0-3.7-2.2-7.1-6-12z"/></svg>`,
-    mountain: `<svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-11 4 6 3-4 5 9H3z"/></svg>`,
-    crown: `<svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18l-2-10-4.5 4L12 5l-2.5 7L5 8l-2 10z"/></svg>`,
-    compass: `<svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`
+    initials: 'INICIAIS',
+    runner: `<svg viewBox="0 0 24 24" width="52%" height="52%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4" r="2"/><path d="M10 17l-2 4m6-4l3 4m-5-10l2 3 4 1m-9 1l3-5 3 1"/></svg>`,
+    bolt: `<svg viewBox="0 0 24 24" width="50%" height="50%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    flame: `<svg viewBox="0 0 24 24" width="50%" height="50%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.3 3.2-1.8 5.2-3.4 6.8C7.2 10.2 6 11.6 6 14a6 6 0 0 0 12 0c0-3.7-2.2-7.1-6-12z"/></svg>`,
+    star: `<svg viewBox="0 0 24 24" width="50%" height="50%" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
 };
 
 export const AVATAR_COLORS = [
-    '#CAFF33', // Volt
-    '#38BDF8', // Electric Blue
-    '#FF5A5F', // Coral
-    '#F5F5F7', // Stealth White
-    '#A78BFA', // Violet
-    '#FACC15'  // Gold
+    '#0B0F17',
+    '#0069F8',
+    '#C015FF',
+    '#00B894',
+    '#475569',
+    '#E11D48'
 ];
 
-const DEFAULT_AVATAR = { icon: 'runner', color: '#CAFF33' };
-const DEFAULT_PRS = { pr5k: '23:45', pr10k: '49:20', pr21k: '1:51:10', pr42k: '--:--:--' };
+const DEFAULT_AVATAR = { icon: 'initials', color: '#0069F8', photoUrl: '' };
+const DEFAULT_PRS = { pr5k: '', pr10k: '', pr21k: '', pr42k: '' };
+
+function getNameInitials(name) {
+    const parts = String(name || localStorage.getItem('userName') || 'AT')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (parts.length === 0) return 'AT';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function sanitizeAvatarUrl(raw) {
+    const url = String(raw || '').trim();
+    if (!url) return '';
+    if (/^(https?:\/\/|data:image\/(jpeg|jpg|png|webp);base64,)/i.test(url)) {
+        return url;
+    }
+    return '';
+}
+
+function normalizeAvatar(cfg, fallbackPhotoUrl = '') {
+    const merged = { ...DEFAULT_AVATAR, ...(cfg || {}) };
+    if (!Object.prototype.hasOwnProperty.call(AVATAR_ICONS, merged.icon)) {
+        merged.icon = DEFAULT_AVATAR.icon;
+    }
+    if (!AVATAR_COLORS.includes(String(merged.color).toUpperCase())) {
+        merged.color = DEFAULT_AVATAR.color;
+    }
+    const explicitPhoto = typeof cfg?.photoUrl === 'string' ? sanitizeAvatarUrl(cfg.photoUrl) : undefined;
+    merged.photoUrl = explicitPhoto !== undefined ? explicitPhoto : sanitizeAvatarUrl(fallbackPhotoUrl);
+    return merged;
+}
 
 export function getSavedAvatarConfig(profile) {
-    if (profile?.avatar_config?.icon) return { ...DEFAULT_AVATAR, ...profile.avatar_config };
+    if (profile?.avatar_config) {
+        return normalizeAvatar(profile.avatar_config, profile.avatar_url || '');
+    }
     try {
         const raw = localStorage.getItem(AVATAR_STORAGE_KEY);
-        return raw ? { ...DEFAULT_AVATAR, ...JSON.parse(raw) } : { ...DEFAULT_AVATAR };
+        return normalizeAvatar(raw ? JSON.parse(raw) : null, profile?.avatar_url || '');
     } catch {
-        return { ...DEFAULT_AVATAR };
+        return normalizeAvatar(null, profile?.avatar_url || '');
     }
 }
 
-export function renderAvatarInto(el, config) {
+export function renderAvatarInto(el, config, userName = '') {
     if (!el) return;
-    const cfg = { ...DEFAULT_AVATAR, ...(config || {}) };
-    const svg = AVATAR_ICONS[cfg.icon] || AVATAR_ICONS.runner;
-    el.innerHTML = svg;
-    el.style.color = cfg.color;
-    el.style.borderColor = cfg.color;
+    const cfg = normalizeAvatar(config);
+    const photoUrl = sanitizeAvatarUrl(cfg.photoUrl);
+
+    el.innerHTML = '';
+    if (photoUrl) {
+        const img = document.createElement('img');
+        img.className = 'avatar-photo-img';
+        img.src = photoUrl;
+        img.alt = '';
+        el.appendChild(img);
+        el.style.backgroundColor = 'var(--bg-card)';
+        el.style.color = 'var(--text-main)';
+        el.style.borderColor = 'var(--border-subtle)';
+        return;
+    }
+
+    el.style.backgroundColor = cfg.color;
+    el.style.color = '#FFFFFF';
+    el.style.borderColor = 'transparent';
+
+    if (cfg.icon === 'initials') {
+        const span = document.createElement('span');
+        span.className = 'avatar-initials';
+        span.textContent = getNameInitials(userName);
+        el.appendChild(span);
+        return;
+    }
+
+    el.innerHTML = AVATAR_ICONS[cfg.icon] || AVATAR_ICONS.runner;
+}
+
+function cropSquareAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Formato de imagem não suportado.'));
+            img.onload = () => {
+                const size = 320;
+                const minSide = Math.min(img.width, img.height);
+                const sx = Math.max(0, (img.width - minSide) / 2);
+                const sy = Math.max(0, (img.height - minSide) / 2);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                canvas.toBlob(
+                    (blob) => resolve({ blob, dataUrl }),
+                    'image/jpeg',
+                    0.85
+                );
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
 }
 
 export function initTheme() {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY) || 'dark';
-    applyTheme(saved);
+    localStorage.removeItem('treximo_theme');
+    const saved = localStorage.getItem(THEME_STORAGE_KEY) || 'light';
+    applyTheme(saved, { persist: false });
     return saved;
 }
 
-export function applyTheme(theme) {
-    const mode = theme === 'light' ? 'light' : 'dark';
+export function applyTheme(theme, { persist = true } = {}) {
+    const mode = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', mode);
-    localStorage.setItem(THEME_STORAGE_KEY, mode);
+    if (persist) {
+        localStorage.setItem(THEME_STORAGE_KEY, mode);
+    }
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', mode === 'light' ? '#FFFFFF' : '#0A0A0A');
+    if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#0B0F17' : '#FAFAF9');
 }
 
 function getSavedPRs(profile) {
@@ -73,6 +168,60 @@ function getSavedPRs(profile) {
     } catch {
         return { ...DEFAULT_PRS };
     }
+}
+
+export function getSavedShoes(profile) {
+    if (Array.isArray(profile?.shoes) && profile.shoes.length > 0) {
+        return profile.shoes;
+    }
+    try {
+        const raw = localStorage.getItem(SHOES_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+async function saveShoesStorageAndCloud({ supabase, userId, shoes }) {
+    try {
+        localStorage.setItem(SHOES_STORAGE_KEY, JSON.stringify(shoes));
+    } catch {
+        // Ignore storage quota errors
+    }
+    if (supabase && userId) {
+        try {
+            await supabase.from('profiles').update({ shoes }).eq('id', userId);
+        } catch {
+            // Persisted locally even before migration 008
+        }
+    }
+}
+
+/**
+ * Adds distanceKm from a completed GPS run to the active shoe (or first shoe in rotation).
+ */
+export async function addKmToActiveShoe({ supabase, userId, profile, deltaKm }) {
+    const added = Number(deltaKm) || 0;
+    const shoes = getSavedShoes(profile).map((s) => ({ ...s }));
+    if (added <= 0 || shoes.length === 0) return { shoes, warning: null };
+
+    let idx = shoes.findIndex((s) => s.active);
+    if (idx < 0) idx = 0;
+
+    const target = shoes[idx];
+    const nextKm = Number(((Number(target.km) || 0) + added).toFixed(1));
+    const maxKm = Math.max(100, Number(target.maxKm) || 600);
+    shoes[idx] = { ...target, km: nextKm, active: true };
+
+    await saveShoesStorageAndCloud({ supabase, userId, shoes });
+
+    const ratio = nextKm / maxKm;
+    const warning =
+        ratio >= 0.85
+            ? `Os ${target.name} chegaram a ${Math.round(ratio * 100)}% do limite (${nextKm.toFixed(0)} km).`
+            : null;
+    return { shoes, shoe: shoes[idx], warning };
 }
 
 function formatSplitTime(totalSeconds) {
@@ -111,7 +260,7 @@ export function exportTrainingToIcs({ title, schedule_time, location, groupCode 
             .replace(/\.\d{3}Z$/, 'Z');
 
     const safeTitle = String(title || 'TREINO TRÉXIMO').replace(/[\r\n,;]/g, ' ');
-    const safeLocation = String(location || 'Lisboa').replace(/[\r\n,;]/g, ' ');
+    const safeLocation = String(location || '').replace(/[\r\n,;]/g, ' ');
 
     const ics = [
         'BEGIN:VCALENDAR',
@@ -143,12 +292,11 @@ export function exportTrainingToIcs({ title, schedule_time, location, groupCode 
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showToast('Treino guardado para o teu Calendário!', 2800, 'volt');
+    showToast('Evento guardado para o calendário.', 2600, 'volt');
 }
 
 export function createProfileHubController({
     supabase,
-    isDemoMode,
     getCurrentUser,
     getCurrentProfile,
     getActiveGroupCode,
@@ -162,6 +310,10 @@ export function createProfileHubController({
     const editDetailsBtn = document.getElementById('profileEditDetailsBtn');
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const heroAvatarEl = document.getElementById('profileHubAvatar');
+    const avatarPhotoBadgeBtn = document.getElementById('avatarPhotoBadgeBtn');
+    const avatarPhotoInput = document.getElementById('avatarPhotoInput');
+    const avatarUploadPhotoBtn = document.getElementById('avatarUploadPhotoBtn');
+    const avatarRemovePhotoBtn = document.getElementById('avatarRemovePhotoBtn');
     const nameEl = document.getElementById('profileHubName');
     const metaEl = document.getElementById('profileHubMeta');
     const avatarIconsRow = document.getElementById('avatarIconsPicker');
@@ -182,45 +334,60 @@ export function createProfileHubController({
     const split21kEl = document.getElementById('split21k');
     const split42kEl = document.getElementById('split42k');
 
-    // 7-Day Chart & Run History
+    // Shoes tracker & 7-Day Chart & Run History
+    const shoesListEl = document.getElementById('profileShoesList');
+    const addShoeForm = document.getElementById('profileAddShoeForm');
+    const shoeNameInput = document.getElementById('shoeNameInput');
+    const shoeMaxKmInput = document.getElementById('shoeMaxKmInput');
     const weeklyChartEl = document.getElementById('profileWeeklyChart');
     const runHistoryListEl = document.getElementById('profileRunHistoryList');
 
     let avatarConfig = getSavedAvatarConfig(null);
+    let currentShoes = [];
 
     if (backBtn) backBtn.addEventListener('click', onBack);
     if (editDetailsBtn) editDetailsBtn.addEventListener('click', onEditDetails);
 
     function syncThemeBtn() {
         if (!themeToggleBtn) return;
-        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-        themeToggleBtn.textContent = isLight ? 'Modo Escuro' : 'Modo Claro';
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeToggleBtn.textContent = isDark ? 'Modo Claro' : 'Modo Escuro';
     }
 
     if (themeToggleBtn) {
         syncThemeBtn();
         themeToggleBtn.addEventListener('click', () => {
-            const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-            applyTheme(isLight ? 'dark' : 'light');
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            applyTheme(isDark ? 'light' : 'dark');
             syncThemeBtn();
-            showToast(isLight ? 'Tema Stealth Dark ativo.' : 'Tema NRC Light ativo.', 2000, 'light');
+            showToast(isDark ? 'Tema claro.' : 'Tema escuro.', 2000, 'light');
         });
     }
 
-    async function persistAvatar(nextConfig) {
-        avatarConfig = { ...avatarConfig, ...nextConfig };
-        localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(avatarConfig));
-        renderAvatarInto(heroAvatarEl, avatarConfig);
-        if (typeof onAvatarChanged === 'function') onAvatarChanged(avatarConfig);
+    async function persistAvatar(nextConfig, { syncAvatarUrl = false } = {}) {
+        avatarConfig = normalizeAvatar({ ...avatarConfig, ...nextConfig });
+        try {
+            localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(avatarConfig));
+        } catch {
+            // Ignore localStorage quota limits if dataUrl fallback was large
+        }
+
+        const uName = getActiveUserName();
+        renderAvatarInto(heroAvatarEl, avatarConfig, uName);
+        if (typeof onAvatarChanged === 'function') onAvatarChanged(avatarConfig, uName);
         renderAvatarPickers();
 
-        if (!isDemoMode() && supabase) {
+        if (supabase) {
             const user = getCurrentUser();
             if (user) {
                 try {
+                    const updatePayload = { avatar_config: avatarConfig };
+                    if (syncAvatarUrl) {
+                        updatePayload.avatar_url = avatarConfig.photoUrl || '';
+                    }
                     await supabase
                         .from('profiles')
-                        .update({ avatar_config: avatarConfig })
+                        .update(updatePayload)
                         .eq('id', user.id);
                 } catch {
                     // Saved locally even before migration 004
@@ -229,16 +396,100 @@ export function createProfileHubController({
         }
     }
 
+    function openAvatarFilePicker() {
+        if (!avatarPhotoInput) return;
+        avatarPhotoInput.value = '';
+        avatarPhotoInput.click();
+    }
+
+    if (heroAvatarEl) {
+        heroAvatarEl.addEventListener('click', openAvatarFilePicker);
+        heroAvatarEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openAvatarFilePicker();
+            }
+        });
+    }
+    if (avatarPhotoBadgeBtn) avatarPhotoBadgeBtn.addEventListener('click', openAvatarFilePicker);
+    if (avatarUploadPhotoBtn) avatarUploadPhotoBtn.addEventListener('click', openAvatarFilePicker);
+
+    if (avatarRemovePhotoBtn) {
+        avatarRemovePhotoBtn.addEventListener('click', async () => {
+            await persistAvatar({ photoUrl: '' }, { syncAvatarUrl: true });
+            showToast('Foto removida.', 2000, 'light');
+        });
+    }
+
+    if (avatarPhotoInput) {
+        avatarPhotoInput.addEventListener('change', async () => {
+            const file = avatarPhotoInput.files?.[0];
+            if (!file) return;
+
+            if (avatarUploadPhotoBtn) {
+                avatarUploadPhotoBtn.disabled = true;
+                avatarUploadPhotoBtn.textContent = 'A guardar...';
+            }
+
+            try {
+                const { blob, dataUrl } = await cropSquareAvatarFile(file);
+                let finalUrl = dataUrl;
+                const user = getCurrentUser();
+
+                if (supabase && user?.id && blob) {
+                    try {
+                        const filePath = `${user.id}/avatar_${Date.now()}.jpg`;
+                        const { error: uploadError } = await supabase.storage
+                            .from('treximo-photos')
+                            .upload(filePath, blob, { contentType: 'image/jpeg', upsert: false });
+                        if (!uploadError) {
+                            const { data: urlData } = supabase.storage
+                                .from('treximo-photos')
+                                .getPublicUrl(filePath);
+                            if (urlData?.publicUrl) finalUrl = urlData.publicUrl;
+                        }
+                    } catch {
+                        // Fall back to compressed local preview
+                    }
+                }
+
+                await persistAvatar({ photoUrl: finalUrl }, { syncAvatarUrl: true });
+                showToast('Foto de perfil atualizada.', 2200, 'volt');
+            } catch (err) {
+                console.error('Erro ao carregar foto de avatar:', err);
+                showToast(err?.message || 'Não foi possível usar essa imagem.', 2800, 'error');
+            } finally {
+                if (avatarUploadPhotoBtn) {
+                    avatarUploadPhotoBtn.disabled = false;
+                    avatarUploadPhotoBtn.textContent = 'Foto da galeria';
+                }
+            }
+        });
+    }
+
     function renderAvatarPickers() {
+        const hasPhoto = Boolean(sanitizeAvatarUrl(avatarConfig.photoUrl));
+        if (avatarRemovePhotoBtn) {
+            avatarRemovePhotoBtn.classList.toggle('hidden', !hasPhoto);
+        }
+
         if (avatarIconsRow) {
             avatarIconsRow.innerHTML = '';
-            Object.entries(AVATAR_ICONS).forEach(([key, svg]) => {
+            const uName = getActiveUserName();
+            Object.entries(AVATAR_ICONS).forEach(([key, content]) => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = `avatar-pick-btn${avatarConfig.icon === key ? ' is-active' : ''}`;
+                const isSelected = !hasPhoto && avatarConfig.icon === key;
+                btn.className = `avatar-pick-btn${isSelected ? ' is-active' : ''}`;
                 btn.setAttribute('aria-label', `Avatar ${key}`);
-                btn.innerHTML = svg;
-                btn.addEventListener('click', () => persistAvatar({ icon: key }));
+                if (key === 'initials') {
+                    btn.textContent = getNameInitials(uName);
+                } else {
+                    btn.innerHTML = content;
+                }
+                btn.addEventListener('click', () =>
+                    persistAvatar({ icon: key, photoUrl: '' }, { syncAvatarUrl: true })
+                );
                 avatarIconsRow.appendChild(btn);
             });
         }
@@ -248,10 +499,13 @@ export function createProfileHubController({
             AVATAR_COLORS.forEach((hex) => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = `color-dot-btn${avatarConfig.color === hex ? ' is-active' : ''}`;
+                const isSelected = !hasPhoto && avatarConfig.color === hex;
+                btn.className = `color-dot-btn${isSelected ? ' is-active' : ''}`;
                 btn.style.backgroundColor = hex;
                 btn.setAttribute('aria-label', `Cor ${hex}`);
-                btn.addEventListener('click', () => persistAvatar({ color: hex }));
+                btn.addEventListener('click', () =>
+                    persistAvatar({ color: hex, photoUrl: '' }, { syncAvatarUrl: true })
+                );
                 avatarColorsRow.appendChild(btn);
             });
         }
@@ -282,7 +536,7 @@ export function createProfileHubController({
 
             localStorage.setItem(PRS_STORAGE_KEY, JSON.stringify(prs));
 
-            if (!isDemoMode() && supabase) {
+            if (supabase) {
                 const user = getCurrentUser();
                 if (user) {
                     try {
@@ -295,7 +549,127 @@ export function createProfileHubController({
                     }
                 }
             }
-            showToast('Personal Records guardados!', 2400, 'volt');
+            showToast('Recordes guardados.', 2400, 'volt');
+        });
+    }
+
+    function renderShoes() {
+        if (!shoesListEl) return;
+        shoesListEl.innerHTML = '';
+
+        if (currentShoes.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'leaderboard-empty';
+            empty.textContent = 'Adiciona os teus ténis para registar os quilómetros.';
+            shoesListEl.appendChild(empty);
+            return;
+        }
+
+        currentShoes.forEach((shoe) => {
+            const km = Number(shoe.km) || 0;
+            const maxKm = Math.max(100, Number(shoe.maxKm) || 600);
+            const pct = Math.min(100, Math.round((km / maxKm) * 100));
+            const isWorn = pct >= 85;
+
+            const card = document.createElement('div');
+            card.className = `shoe-card${shoe.active ? ' is-active' : ''}`;
+
+            const head = document.createElement('div');
+            head.className = 'shoe-card-head';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'shoe-name';
+            nameEl.textContent = shoe.name || 'Ténis';
+
+            const kmEl = document.createElement('span');
+            kmEl.className = `shoe-km-label${isWorn ? ' is-worn' : ''}`;
+            kmEl.textContent = `${km.toFixed(1)} / ${maxKm} km (${pct}%)`;
+
+            head.append(nameEl, kmEl);
+
+            const track = document.createElement('div');
+            track.className = 'shoe-bar-track';
+            const fill = document.createElement('div');
+            fill.className = `shoe-bar-fill${isWorn ? ' is-worn' : ''}`;
+            fill.style.width = `${pct}%`;
+            track.appendChild(fill);
+
+            const actions = document.createElement('div');
+            actions.className = 'shoe-actions';
+
+            const activeBtn = document.createElement('button');
+            activeBtn.type = 'button';
+            activeBtn.className = `shoe-select-btn${shoe.active ? ' is-selected' : ''}`;
+            activeBtn.textContent = shoe.active ? 'Ativos na corrida' : 'Usar nas corridas';
+            activeBtn.addEventListener('click', async () => {
+                currentShoes = currentShoes.map((s) => ({ ...s, active: s.id === shoe.id }));
+                const profile = getCurrentProfile();
+                if (profile) profile.shoes = currentShoes;
+                renderShoes();
+                await saveShoesStorageAndCloud({
+                    supabase,
+                    userId: getCurrentUser()?.id,
+                    shoes: currentShoes
+                });
+                showToast(`${shoe.name} ativos.`, 2000, 'volt');
+            });
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'shoe-del-btn';
+            delBtn.textContent = 'Remover';
+            delBtn.addEventListener('click', async () => {
+                currentShoes = currentShoes.filter((s) => s.id !== shoe.id);
+                if (currentShoes.length > 0 && !currentShoes.some((s) => s.active)) {
+                    currentShoes[0].active = true;
+                }
+                const profile = getCurrentProfile();
+                if (profile) profile.shoes = currentShoes;
+                renderShoes();
+                await saveShoesStorageAndCloud({
+                    supabase,
+                    userId: getCurrentUser()?.id,
+                    shoes: currentShoes
+                });
+            });
+
+            actions.append(activeBtn, delBtn);
+            card.append(head, track, actions);
+            shoesListEl.appendChild(card);
+        });
+    }
+
+    if (addShoeForm) {
+        addShoeForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = String(shoeNameInput?.value || '').trim();
+            const maxKm = Math.max(100, Math.min(2000, Number(shoeMaxKmInput?.value) || 600));
+            if (!name) {
+                showToast('Escreve o modelo dos ténis.', 2400, 'error');
+                return;
+            }
+
+            const newShoe = {
+                id: `shoe-${Date.now()}`,
+                name,
+                km: 0,
+                maxKm,
+                active: currentShoes.length === 0
+            };
+
+            currentShoes = [...currentShoes, newShoe];
+            const profile = getCurrentProfile();
+            if (profile) profile.shoes = currentShoes;
+            if (shoeNameInput) shoeNameInput.value = '';
+            if (shoeMaxKmInput) shoeMaxKmInput.value = '600';
+
+            renderShoes();
+            await saveShoesStorageAndCloud({
+                supabase,
+                userId: getCurrentUser()?.id,
+                shoes: currentShoes
+            });
+            showToast(`Ténis guardados: ${name}`, 2200, 'volt');
         });
     }
 
@@ -355,7 +729,7 @@ export function createProfileHubController({
         if (!runs || runs.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'leaderboard-empty';
-            empty.textContent = 'Ainda sem corridas gravadas. Inicia a primeira no Home!';
+            empty.textContent = 'Sem corridas registadas.';
             runHistoryListEl.appendChild(empty);
             return;
         }
@@ -387,6 +761,27 @@ export function createProfileHubController({
 
             info.append(headline, sub);
 
+            if (Array.isArray(run.splits) && run.splits.length > 0) {
+                const splitsRow = document.createElement('div');
+                splitsRow.className = 'run-splits-row';
+                run.splits.slice(0, 6).forEach((s) => {
+                    const chip = document.createElement('span');
+                    chip.className = 'run-split-chip';
+                    chip.textContent = `KM${s.km} ${formatPaceFromSeconds(s.splitSec)}`;
+                    splitsRow.appendChild(chip);
+                });
+                if (run.splits.length > 6) {
+                    const moreChip = document.createElement('span');
+                    moreChip.className = 'run-split-chip';
+                    moreChip.textContent = `+${run.splits.length - 6}`;
+                    splitsRow.appendChild(moreChip);
+                }
+                info.appendChild(splitsRow);
+            }
+
+            const actionsWrap = document.createElement('div');
+            actionsWrap.className = 'run-history-actions';
+
             const storyBtn = document.createElement('button');
             storyBtn.type = 'button';
             storyBtn.className = 'run-history-story-btn';
@@ -398,25 +793,35 @@ export function createProfileHubController({
                     routePoints: run.routePoints || []
                 });
             });
+            actionsWrap.appendChild(storyBtn);
 
-            card.append(miniSvg, info, storyBtn);
+            if (Array.isArray(run.routePoints) && run.routePoints.length >= 2) {
+                const gpxBtn = document.createElement('button');
+                gpxBtn.type = 'button';
+                gpxBtn.className = 'run-history-gpx-btn';
+                gpxBtn.textContent = 'GPX';
+                gpxBtn.addEventListener('click', () => exportRunToGpx(run));
+                actionsWrap.appendChild(gpxBtn);
+            }
+
+            card.append(miniSvg, info, actionsWrap);
             runHistoryListEl.appendChild(card);
         });
     }
 
-    function load() {
+    async function load() {
         const profile = getCurrentProfile();
         const uName = getActiveUserName();
         const gCode = getActiveGroupCode();
 
         avatarConfig = getSavedAvatarConfig(profile);
-        renderAvatarInto(heroAvatarEl, avatarConfig);
+        renderAvatarInto(heroAvatarEl, avatarConfig, uName);
         renderAvatarPickers();
 
         if (nameEl) nameEl.textContent = uName;
         if (metaEl) {
             const level = profile?.athlete_level || 'Atleta';
-            const pace = formatPaceFromSeconds(profile?.pace_avg) || '05:15';
+            const pace = formatPaceFromSeconds(profile?.pace_avg) || '--:--';
             metaEl.textContent = `${level} · Grupo ${gCode} · Pace ${pace}/km`;
         }
 
@@ -430,7 +835,49 @@ export function createProfileHubController({
         if (splitPaceRange) splitPaceRange.value = String(initialPace);
         updateSplits(initialPace);
 
-        const runs = getRunHistory();
+        currentShoes = getSavedShoes(profile);
+        renderShoes();
+
+        let runs = getRunHistory();
+        const user = getCurrentUser();
+        if (supabase && user) {
+            try {
+                let res = await supabase
+                    .from('runs')
+                    .select('id, distance_km, duration_sec, avg_pace_sec, route_points, splits, created_at')
+                    .eq('user_id', user.id)
+                    .order('created_at', { ascending: false })
+                    .limit(30);
+
+                if (res.error && String(res.error.message || '').includes('splits')) {
+                    res = await supabase
+                        .from('runs')
+                        .select('id, distance_km, duration_sec, avg_pace_sec, route_points, created_at')
+                        .eq('user_id', user.id)
+                        .order('created_at', { ascending: false })
+                        .limit(30);
+                }
+
+                const { data, error } = res;
+                if (!error && Array.isArray(data) && data.length > 0) {
+                    runs = data.map((r) => ({
+                        id: r.id,
+                        distanceKm: Number(r.distance_km) || 0,
+                        durationSec: Number(r.duration_sec) || 0,
+                        paceLabel:
+                            r.avg_pace_sec > 0
+                                ? `${formatPaceFromSeconds(r.avg_pace_sec)}/KM`
+                                : '--:--/KM',
+                        routePoints: Array.isArray(r.route_points) ? r.route_points : [],
+                        splits: Array.isArray(r.splits) ? r.splits : [],
+                        createdAt: r.created_at
+                    }));
+                }
+            } catch (err) {
+                console.warn('Erro ao carregar corridas do Supabase:', err);
+            }
+        }
+
         renderWeeklyChart(runs);
         renderRunHistory(runs);
         syncThemeBtn();

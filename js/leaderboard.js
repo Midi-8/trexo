@@ -28,16 +28,16 @@ const BADGE_ICONS = {
     rabbit: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
     camera: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
     runner: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>`,
-    captain: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+    captain: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    torch: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.3 3.2-1.8 5.2-3.4 6.8C7.2 10.2 6 11.6 6 14a6 6 0 0 0 12 0c0-3.7-2.2-7.1-6-12z"/></svg>`
 };
 
 export function createLeaderboardController({
     supabase,
-    isDemoMode,
     getActiveGroupCode,
     getActiveUserName,
     getCurrentProfile,
-    getDemoCheckins,
+    getCurrentTraining,
     onBack
 }) {
     const backBtn = document.getElementById('leaderboardBackBtn');
@@ -52,6 +52,7 @@ export function createLeaderboardController({
     function renderBadges(checkins) {
         if (!badgesGridEl) return;
         const profile = getCurrentProfile();
+        const training = typeof getCurrentTraining === 'function' ? getCurrentTraining() : null;
         const uName = getActiveUserName();
         const userCheckins = (checkins || []).filter((c) => c.name === uName);
 
@@ -88,7 +89,13 @@ export function createLeaderboardController({
                 id: 'captain',
                 title: 'Capitão',
                 desc: 'Líder do grupo',
-                unlocked: isDemoMode() || profile?.role === 'captain'
+                unlocked: profile?.role === 'captain'
+            },
+            {
+                id: 'torch',
+                title: 'Destaque',
+                desc: 'Atleta da semana',
+                unlocked: Boolean(training?.torch_holder_name && training.torch_holder_name === uName)
             }
         ];
 
@@ -172,9 +179,7 @@ export function createLeaderboardController({
         if (groupLabelEl) groupLabelEl.textContent = `GRUPO ${gCode}`;
 
         let rows = [];
-        if (isDemoMode()) {
-            rows = getDemoCheckins(gCode);
-        } else if (supabase) {
+        if (supabase) {
             try {
                 const { data, error } = await supabase
                     .from('checkins')

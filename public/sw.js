@@ -1,32 +1,15 @@
-const CACHE_NAME = 'treximo-shell-v10';
+const CACHE_NAME = 'treximo-shell-v13';
 const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
     './assets/icon.svg',
+    './assets/logo-mark.svg',
+    './assets/favicon-32.png',
+    './assets/favicon-64.png',
+    './assets/apple-touch-icon.png',
     './assets/icon-192.png',
-    './assets/icon-512.png',
-    './css/global.css',
-    './css/onboarding.css',
-    './css/grupo.css',
-    './css/camera.css',
-    './css/reveal.css',
-    './css/feed.css',
-    './css/admin.css',
-    './css/run.css',
-    './css/leaderboard.css',
-    './css/profile.css',
-    './js/supabase.js',
-    './js/ui.js',
-    './js/groups.js',
-    './js/home.js',
-    './js/feed.js',
-    './js/camera.js',
-    './js/reveal.js',
-    './js/run.js',
-    './js/leaderboard.js',
-    './js/profile.js',
-    './js/app.js'
+    './assets/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -55,8 +38,13 @@ self.addEventListener('fetch', (event) => {
 
     const url = new URL(request.url);
 
-    // Never intercept Supabase API / Auth / Realtime / Storage or cross-origin requests
-    if (url.hostname.endsWith('supabase.co') || url.origin !== self.location.origin) {
+    // Never intercept Supabase API / Auth / Realtime / Storage, cross-origin, or Vite dev URLs
+    if (
+        url.hostname.endsWith('supabase.co') ||
+        url.origin !== self.location.origin ||
+        url.pathname.startsWith('/@') ||
+        url.pathname.startsWith('/node_modules/')
+    ) {
         return;
     }
 
@@ -79,7 +67,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Stale-while-revalidate for static CSS/JS/SVG assets (0ms instant load + silent update)
+    // Stale-while-revalidate for static bundled CSS/JS/image assets
     event.respondWith(
         caches.match(request).then((cached) => {
             const networkFetch = fetch(request)

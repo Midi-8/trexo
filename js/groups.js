@@ -43,7 +43,7 @@ export function generateGroupCode() {
 }
 
 export function buildInviteLink(groupCode) {
-    const clean = sanitizeGroupCode(groupCode) || 'TRX01';
+    const clean = sanitizeGroupCode(groupCode);
     const base = `${window.location.origin}${window.location.pathname}`;
     return `${base}?group=${encodeURIComponent(clean)}`;
 }
