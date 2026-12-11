@@ -235,12 +235,7 @@
                         <input type="text" id="createGroupNameInput" class="onboarding-input" placeholder="Ex: Lisboa Run Club"
                             autocomplete="off" maxlength="48" required>
                     </label>
-                    <label class="field-group">
-                        <span class="field-label">CÓDIGO (OPCIONAL)</span>
-                        <input type="text" id="createGroupCodeInput" class="onboarding-input" placeholder="Gerado automaticamente"
-                            autocomplete="off" autocapitalize="characters" maxlength="16">
-                    </label>
-                    <p class="group-setup-note">Ficas como criador e podes dar acesso de admin a outros corredores para agendar treinos.</p>
+                    <p class="group-setup-note">O código de convite é gerado automaticamente. Ficas como criador e podes dar acesso de admin a outros corredores.</p>
                 </div>
 
                 <div class="onboarding-bottom-actions">
@@ -263,7 +258,7 @@
                 <button type="button" class="home-nav-tab text-secondary" data-main-tab="group">GRUPO</button>
             </nav>
 
-            <button type="button" id="adminTriggerBtn" class="nav-icon-btn" aria-label="Painel do Capitão">
+            <button type="button" id="adminTriggerBtn" class="nav-icon-btn hidden" aria-label="Gestão do grupo" title="Gestão do grupo">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <line x1="4" y1="6" x2="20" y2="6" />
@@ -293,7 +288,7 @@
                             Agendar
                         </button>
                         <button type="button" id="homeGroupBadge" class="group-badge group-badge-btn hidden"
-                            aria-label="Editar perfil e grupo"></button>
+                            aria-label="Abrir página do grupo"></button>
                     </div>
                 </div>
                 <h1 id="homeHeroTitle" class="home-hero-title">SEM TREINO AGENDADO</h1>
@@ -640,7 +635,10 @@
             <section class="group-detail-card">
                 <div class="section-header-row">
                     <span class="overline-label">PRÓXIMO TREINO</span>
-                    <button type="button" id="groupDetailsIcsBtn" class="invite-pill-btn">Agendar</button>
+                    <div class="home-hero-pills">
+                        <button type="button" id="groupManageBtn" class="invite-pill-btn hidden">Gerir grupo</button>
+                        <button type="button" id="groupDetailsIcsBtn" class="invite-pill-btn">Agendar</button>
+                    </div>
                 </div>
                 <h2 id="groupDetailsTitle" class="group-details-title">SEM TREINO AGENDADO</h2>
                 <p id="groupDetailsSub" class="group-details-sub">Sem treino marcado de momento</p>
@@ -807,11 +805,11 @@
 
                 <div class="profile-hero-actions">
                     <button type="button" id="profileEditDetailsBtn" class="invite-pill-btn">Editar dados</button>
-                    <button type="button" id="profileSwitchGroupBtn" class="invite-pill-btn">Trocar grupo</button>
-                    <button type="button" id="profileHubLogoutBtn" class="invite-pill-btn">Sair</button>
+                    <button type="button" id="toggleAvatarPickerBtn" class="invite-pill-btn">Personalizar avatar</button>
+                    <button type="button" id="profileHubLogoutBtn" class="invite-pill-btn">Terminar sessão</button>
                 </div>
 
-                <div class="avatar-picker-block">
+                <div id="avatarPickerBlock" class="avatar-picker-block hidden">
                     <span class="overline-label">AVATAR</span>
                     <div class="avatar-photo-actions">
                         <button type="button" id="avatarUploadPhotoBtn" class="avatar-photo-btn">Foto da galeria</button>
@@ -894,7 +892,7 @@
         </main>
     </section>
 
-    <!-- VIEW 5: ADMIN (PAINEL DO CAPITÃO) -->
+    <!-- VIEW 5: ADMIN (GESTÃO DO GRUPO) -->
     <section id="view-admin" class="spa-view hidden">
         <header class="admin-top-nav">
             <button type="button" id="adminBackBtn" class="admin-back-btn" aria-label="Voltar">
@@ -904,135 +902,154 @@
                 </svg>
             </button>
             <div class="admin-header-title">GESTÃO DO GRUPO</div>
-            <button type="button" id="logoutBtn" class="admin-logout-btn" aria-label="Terminar sessão">Sair</button>
+            <span id="adminRoleBadge" class="admin-role-pill">Admin</span>
         </header>
 
+        <div class="admin-tabs-wrap">
+            <div class="admin-tabs" role="tablist" aria-label="Secções de gestão">
+                <button type="button" id="adminTabTrainingBtn" class="admin-tab-btn is-active" role="tab" aria-selected="true">Treino</button>
+                <button type="button" id="adminTabScheduleBtn" class="admin-tab-btn" role="tab" aria-selected="false">Calendário</button>
+                <button type="button" id="adminTabMembersBtn" class="admin-tab-btn" role="tab" aria-selected="false">Corredores</button>
+            </div>
+        </div>
+
         <main class="admin-content-area">
-            <div class="admin-overview-card">
-                <div class="admin-overview-badges">
-                    <div id="adminGroupBadge" class="group-badge hidden"></div>
-                    <span id="adminRoleBadge" class="admin-role-pill">Admin</span>
-                    <button type="button" id="adminInviteBtn" class="invite-pill-btn">
-                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                            <polyline points="16 6 12 2 8 6" />
-                            <line x1="12" y1="2" x2="12" y2="15" />
-                        </svg>
-                        Convidar
-                    </button>
-                </div>
-                <div id="adminCardTitle" class="admin-card-title">SEM TREINO AGENDADO</div>
-                <div class="admin-card-number">0</div>
-                <div class="admin-card-subtitle">ATLETAS CONFIRMADOS</div>
-                <form id="adminGroupNameForm" class="admin-group-name-row" novalidate>
-                    <input type="text" id="adminGroupNameInput" class="admin-input" placeholder="Nome do grupo" maxlength="48" required>
-                    <button type="submit" id="adminSaveGroupNameBtn" class="admin-name-save-btn">Guardar</button>
-                </form>
-            </div>
-
-            <div class="admin-pace-section">
-                <div class="admin-section-title">DISTRIBUIÇÃO DE RITMOS</div>
-
-                <div class="admin-pace-item" data-pace="coelho">
-                    <div class="admin-pace-header">
-                        <span>Coelho &middot; &lt; 4:30</span>
-                        <span class="admin-pace-count">0</span>
-                    </div>
-                    <div class="admin-progress-bg">
-                        <div class="admin-progress-fill fill-coelho"></div>
-                    </div>
-                    <div class="admin-pace-names" id="names-coelho"></div>
+            <!-- TAB 1: TREINO -->
+            <div id="adminPanelTraining" class="admin-tab-panel">
+                <div class="admin-overview-card">
+                    <div id="adminCardTitle" class="admin-card-title">SEM TREINO AGENDADO</div>
+                    <div class="admin-card-number">0</div>
+                    <div class="admin-card-subtitle">ATLETAS CONFIRMADOS</div>
                 </div>
 
-                <div class="admin-pace-item" data-pace="medio">
-                    <div class="admin-pace-header">
-                        <span>Médio &middot; 5:00 – 6:00</span>
-                        <span class="admin-pace-count">0</span>
+                <div class="admin-pace-section">
+                    <div class="admin-section-title">DISTRIBUIÇÃO DE RITMOS</div>
+
+                    <div class="admin-pace-item" data-pace="coelho">
+                        <div class="admin-pace-header">
+                            <span>Coelho &middot; &lt; 4:30</span>
+                            <span class="admin-pace-count">0</span>
+                        </div>
+                        <div class="admin-progress-bg">
+                            <div class="admin-progress-fill fill-coelho"></div>
+                        </div>
+                        <div class="admin-pace-names" id="names-coelho"></div>
                     </div>
-                    <div class="admin-progress-bg">
-                        <div class="admin-progress-fill fill-medio"></div>
+
+                    <div class="admin-pace-item" data-pace="medio">
+                        <div class="admin-pace-header">
+                            <span>Médio &middot; 5:00 – 6:00</span>
+                            <span class="admin-pace-count">0</span>
+                        </div>
+                        <div class="admin-progress-bg">
+                            <div class="admin-progress-fill fill-medio"></div>
+                        </div>
+                        <div class="admin-pace-names" id="names-medio"></div>
                     </div>
-                    <div class="admin-pace-names" id="names-medio"></div>
+
+                    <div class="admin-pace-item" data-pace="social">
+                        <div class="admin-pace-header">
+                            <span>Social &middot; &gt; 6:30</span>
+                            <span class="admin-pace-count">0</span>
+                        </div>
+                        <div class="admin-progress-bg">
+                            <div class="admin-progress-fill fill-social"></div>
+                        </div>
+                        <div class="admin-pace-names" id="names-social"></div>
+                    </div>
+
+                    <div class="admin-pace-item" data-pace="caminhada">
+                        <div class="admin-pace-header">
+                            <span>Caminhada</span>
+                            <span class="admin-pace-count">0</span>
+                        </div>
+                        <div class="admin-progress-bg">
+                            <div class="admin-progress-fill fill-caminhada"></div>
+                        </div>
+                        <div class="admin-pace-names" id="names-caminhada"></div>
+                    </div>
                 </div>
 
-                <div class="admin-pace-item" data-pace="social">
-                    <div class="admin-pace-header">
-                        <span>Social &middot; &gt; 6:30</span>
-                        <span class="admin-pace-count">0</span>
-                    </div>
-                    <div class="admin-progress-bg">
-                        <div class="admin-progress-fill fill-social"></div>
-                    </div>
-                    <div class="admin-pace-names" id="names-social"></div>
-                </div>
-
-                <div class="admin-pace-item" data-pace="caminhada">
-                    <div class="admin-pace-header">
-                        <span>Caminhada</span>
-                        <span class="admin-pace-count">0</span>
-                    </div>
-                    <div class="admin-progress-bg">
-                        <div class="admin-progress-fill fill-caminhada"></div>
-                    </div>
-                    <div class="admin-pace-names" id="names-caminhada"></div>
-                </div>
-            </div>
-
-            <form id="adminTrainingForm" class="admin-training-card" novalidate>
-                <div class="admin-section-title">EDITAR PRÓXIMO TREINO</div>
-                <input type="text" id="trainingTitleInput" class="admin-input" placeholder="Título (ex: TREINO DE QUINTA)"
-                    required>
-                <div class="admin-input-row">
-                    <input type="text" id="trainingTimeInput" class="admin-input" placeholder="Hora (19:30)" required>
-                    <input type="text" id="trainingLocationInput" class="admin-input" placeholder="Local" required>
-                </div>
-                <div class="admin-input-row">
-                    <input type="number" id="trainingMonthlyKmInput" class="admin-input" placeholder="KM mês" min="0"
-                        step="0.5" required>
-                    <input type="number" id="trainingGoalKmInput" class="admin-input" placeholder="Meta KM" min="1"
-                        step="10" required>
-                </div>
-                <input type="text" id="trainingMissionInput" class="admin-input"
-                    placeholder="Sugestão para a foto (opcional)">
-                <button type="submit" id="saveTrainingBtn" class="admin-secondary-btn">Guardar Treino</button>
-            </form>
-
-            <div class="admin-training-card">
-                <div class="admin-section-title">CALENDÁRIO SEMANAL</div>
-                <div id="adminScheduleList" class="admin-sched-list"></div>
-                <form id="adminAddScheduleForm" class="admin-sched-form" novalidate>
+                <form id="adminTrainingForm" class="admin-training-card" novalidate>
+                    <div class="admin-section-title">PRÓXIMO TREINO</div>
+                    <input type="text" id="trainingTitleInput" class="admin-input" placeholder="Título (ex: TREINO DE QUINTA)"
+                        required>
                     <div class="admin-input-row">
-                        <select id="schedDaySelect" class="admin-input">
-                            <option value="SEG">SEG</option>
-                            <option value="TER" selected>TER</option>
-                            <option value="QUA">QUA</option>
-                            <option value="QUI">QUI</option>
-                            <option value="SEX">SEX</option>
-                            <option value="SÁB">SÁB</option>
-                            <option value="DOM">DOM</option>
-                        </select>
-                        <input type="text" id="schedTimeInput" class="admin-input" placeholder="Hora (19:30)"
-                            required>
+                        <input type="text" id="trainingTimeInput" class="admin-input" placeholder="Hora (19:30)" required>
+                        <input type="text" id="trainingLocationInput" class="admin-input" placeholder="Local" required>
                     </div>
-                    <input type="text" id="schedTitleInput" class="admin-input"
-                        placeholder="Título (ex: SÉRIES NA PISTA)" required>
-                    <input type="text" id="schedLocInput" class="admin-input" placeholder="Local do treino" required>
-                    <button type="submit" class="admin-secondary-btn">+ Adicionar ao Calendário</button>
+                    <div class="admin-input-row">
+                        <input type="number" id="trainingMonthlyKmInput" class="admin-input" placeholder="KM mês" min="0"
+                            step="0.5" required>
+                        <input type="number" id="trainingGoalKmInput" class="admin-input" placeholder="Meta KM" min="1"
+                            step="10" required>
+                    </div>
+                    <input type="text" id="trainingMissionInput" class="admin-input"
+                        placeholder="Sugestão para a foto (opcional)">
+                    <button type="submit" id="saveTrainingBtn" class="admin-secondary-btn">Guardar Treino</button>
                 </form>
             </div>
 
-            <div id="adminMembersCard" class="admin-training-card">
-                <div class="section-header-row">
-                    <div class="admin-section-title">CORREDORES E PERMISSÕES</div>
-                    <span id="adminMembersCount" class="group-count-badge">0</span>
+            <!-- TAB 2: CALENDÁRIO -->
+            <div id="adminPanelSchedule" class="admin-tab-panel hidden">
+                <div class="admin-training-card">
+                    <div class="admin-section-title">CALENDÁRIO SEMANAL</div>
+                    <div id="adminScheduleList" class="admin-sched-list"></div>
+                    <form id="adminAddScheduleForm" class="admin-sched-form" novalidate>
+                        <div class="admin-input-row">
+                            <select id="schedDaySelect" class="admin-input">
+                                <option value="SEG">SEG</option>
+                                <option value="TER" selected>TER</option>
+                                <option value="QUA">QUA</option>
+                                <option value="QUI">QUI</option>
+                                <option value="SEX">SEX</option>
+                                <option value="SÁB">SÁB</option>
+                                <option value="DOM">DOM</option>
+                            </select>
+                            <input type="text" id="schedTimeInput" class="admin-input" placeholder="Hora (19:30)"
+                                required>
+                        </div>
+                        <input type="text" id="schedTitleInput" class="admin-input"
+                            placeholder="Título (ex: SÉRIES NA PISTA)" required>
+                        <input type="text" id="schedLocInput" class="admin-input" placeholder="Local do treino" required>
+                        <button type="submit" class="admin-secondary-btn">+ Adicionar ao Calendário</button>
+                    </form>
                 </div>
-                <p id="adminMembersHint" class="admin-members-hint">Como criador, podes dar acesso de admin a outros corredores ou removê-los do grupo.</p>
-                <div id="adminMembersList" class="admin-members-list"></div>
+            </div>
+
+            <!-- TAB 3: CORREDORES E GRUPO -->
+            <div id="adminPanelMembers" class="admin-tab-panel hidden">
+                <div class="admin-training-card">
+                    <div class="section-header-row">
+                        <div id="adminGroupBadge" class="group-badge hidden"></div>
+                        <button type="button" id="adminInviteBtn" class="invite-pill-btn">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                                <polyline points="16 6 12 2 8 6" />
+                                <line x1="12" y1="2" x2="12" y2="15" />
+                            </svg>
+                            Convidar
+                        </button>
+                    </div>
+                    <form id="adminGroupNameForm" class="admin-group-name-row" novalidate>
+                        <input type="text" id="adminGroupNameInput" class="admin-input" placeholder="Nome do grupo" maxlength="48" required>
+                        <button type="submit" id="adminSaveGroupNameBtn" class="admin-name-save-btn">Guardar</button>
+                    </form>
+                </div>
+
+                <div id="adminMembersCard" class="admin-training-card">
+                    <div class="section-header-row">
+                        <div class="admin-section-title">CORREDORES E PERMISSÕES</div>
+                        <span id="adminMembersCount" class="group-count-badge">0</span>
+                    </div>
+                    <p id="adminMembersHint" class="admin-members-hint">Como criador, podes dar acesso de admin a outros corredores ou removê-los do grupo.</p>
+                    <div id="adminMembersList" class="admin-members-list"></div>
+                </div>
             </div>
         </main>
 
-        <div class="admin-bottom-action">
+        <div id="adminBottomAction" class="admin-bottom-action">
             <button type="button" id="adminStartBtn" class="admin-massive-cta">
                 <span class="admin-cta-title">Iniciar Treino</span>
                 <span class="admin-cta-subtitle">Escolhe quem tira a foto do treino</span>

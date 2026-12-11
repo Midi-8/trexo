@@ -76,7 +76,46 @@
     padding: 8px 20px 24px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 18px;
+}
+
+.admin-tabs-wrap {
+    flex-shrink: 0;
+    padding: 0 20px 10px;
+}
+
+.admin-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}
+
+.admin-tab-btn {
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s var(--ease-brand), color 0.2s var(--ease-brand);
+}
+
+.admin-tab-btn.is-active {
+    background: var(--brand-cta-gradient);
+    color: #FFFFFF;
+}
+
+.admin-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
 }
 
 .admin-overview-card {

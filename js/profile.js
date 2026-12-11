@@ -313,7 +313,8 @@ export function createProfileHubController({
 }) {
     const backBtn = document.getElementById('profileHubBackBtn');
     const editDetailsBtn = document.getElementById('profileEditDetailsBtn');
-    const switchGroupBtn = document.getElementById('profileSwitchGroupBtn');
+    const toggleAvatarPickerBtn = document.getElementById('toggleAvatarPickerBtn');
+    const avatarPickerBlock = document.getElementById('avatarPickerBlock');
     const hubLogoutBtn = document.getElementById('profileHubLogoutBtn');
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const heroAvatarEl = document.getElementById('profileHubAvatar');
@@ -354,8 +355,11 @@ export function createProfileHubController({
 
     if (backBtn) backBtn.addEventListener('click', onBack);
     if (editDetailsBtn) editDetailsBtn.addEventListener('click', onEditDetails);
-    if (switchGroupBtn && typeof onSwitchGroup === 'function') {
-        switchGroupBtn.addEventListener('click', onSwitchGroup);
+    if (toggleAvatarPickerBtn && avatarPickerBlock) {
+        toggleAvatarPickerBtn.addEventListener('click', () => {
+            const isHidden = avatarPickerBlock.classList.toggle('hidden');
+            toggleAvatarPickerBtn.textContent = isHidden ? 'Personalizar avatar' : 'Fechar avatar';
+        });
     }
     if (hubLogoutBtn && typeof onLogout === 'function') {
         hubLogoutBtn.addEventListener('click', onLogout);
@@ -830,6 +834,8 @@ export function createProfileHubController({
         avatarConfig = getSavedAvatarConfig(profile);
         renderAvatarInto(heroAvatarEl, avatarConfig, uName);
         renderAvatarPickers();
+        if (avatarPickerBlock) avatarPickerBlock.classList.add('hidden');
+        if (toggleAvatarPickerBtn) toggleAvatarPickerBtn.textContent = 'Personalizar avatar';
 
         if (nameEl) nameEl.textContent = uName;
         if (metaEl) {

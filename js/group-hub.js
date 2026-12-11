@@ -48,6 +48,7 @@ export function createGroupHubController({
     getCurrentTraining,
     onInvite,
     onExportIcs,
+    onOpenAdmin,
     onSwitchGroup,
     onLeaveGroup,
     onPassTorch,
@@ -58,6 +59,7 @@ export function createGroupHubController({
     const inviteTopBtn = document.getElementById('groupHubInviteBtn');
     const inviteDetailsBtn = document.getElementById('groupDetailsInviteAction');
     const detailsIcsBtn = document.getElementById('groupDetailsIcsBtn');
+    const groupManageBtn = document.getElementById('groupManageBtn');
     const switchGroupBtn = document.getElementById('groupSwitchBtn');
     const leaveGroupBtn = document.getElementById('groupLeaveBtn');
 
@@ -173,6 +175,9 @@ export function createGroupHubController({
     if (inviteTopBtn) inviteTopBtn.addEventListener('click', onInvite);
     if (inviteDetailsBtn) inviteDetailsBtn.addEventListener('click', onInvite);
     if (detailsIcsBtn) detailsIcsBtn.addEventListener('click', onExportIcs);
+    if (groupManageBtn && typeof onOpenAdmin === 'function') {
+        groupManageBtn.addEventListener('click', onOpenAdmin);
+    }
     if (switchGroupBtn && typeof onSwitchGroup === 'function') {
         switchGroupBtn.addEventListener('click', onSwitchGroup);
     }
@@ -883,6 +888,10 @@ export function createGroupHubController({
     async function load() {
         const gCode = getActiveGroupCode();
         const groupInfo = typeof getGroupInfo === 'function' ? getGroupInfo() : null;
+        const role = typeof getEffectiveRole === 'function' ? getEffectiveRole() : 'member';
+        if (groupManageBtn) {
+            groupManageBtn.classList.toggle('hidden', !isGroupAdminRole(role));
+        }
         if (codeBadgeEl) {
             if (groupInfo?.name && gCode && gCode !== 'NO_GROUP') {
                 codeBadgeEl.textContent = `${groupInfo.name} · ${gCode}`;
