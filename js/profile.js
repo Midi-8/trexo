@@ -143,7 +143,7 @@ export function exportTrainingToIcs({ title, schedule_time, location, groupCode 
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showToast('Evento .ics pronto para o Calendário!', 2800, 'volt');
+    showToast('Treino guardado para o teu Calendário!', 2800, 'volt');
 }
 
 export function createProfileHubController({
