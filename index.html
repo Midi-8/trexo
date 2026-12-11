@@ -3,8 +3,16 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description"
+        content="tréximo — App social de corrida para grupos: check-in por ritmo, cronómetro GPS, roleta fotográfica em tempo real e Stories 1080×1920.">
+
+    <!-- Open Graph / Social Invite Previews -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="tréximo — Corre com o teu grupo">
+    <meta property="og:description"
+        content="Check-in por ritmo, cronómetro GPS, ranking do grupo e roleta fotográfica ao vivo.">
+    <meta property="og:locale" content="pt_PT">
 
     <!-- PWA / Native App Feel Meta Tags -->
     <meta name="theme-color" content="#0A0A0A">
@@ -16,21 +24,42 @@
     <link rel="apple-touch-icon" href="assets/icon.svg">
 
     <title>tréximo</title>
+
+    <!-- Early Connections & Module Preloads (Eliminate Waterfalls) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="dns-prefetch" href="https://images.unsplash.com">
+    <link rel="modulepreload" href="js/app.js?v=8">
+    <link rel="modulepreload" href="js/supabase.js">
+    <link rel="modulepreload" href="js/ui.js">
+    <link rel="modulepreload" href="js/groups.js">
+    <link rel="modulepreload" href="js/home.js">
+
     <link
         href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="css/global.css?v=7">
-    <link rel="stylesheet" href="css/onboarding.css?v=7">
-    <link rel="stylesheet" href="css/grupo.css?v=7">
-    <link rel="stylesheet" href="css/camera.css?v=7">
-    <link rel="stylesheet" href="css/reveal.css?v=7">
-    <link rel="stylesheet" href="css/feed.css?v=7">
-    <link rel="stylesheet" href="css/admin.css?v=7">
-    <link rel="stylesheet" href="css/run.css?v=7">
-    <link rel="stylesheet" href="css/leaderboard.css?v=7">
+    <!-- Critical above-the-fold CSS -->
+    <link rel="stylesheet" href="css/global.css?v=8">
+    <link rel="stylesheet" href="css/onboarding.css?v=8">
+    <link rel="stylesheet" href="css/grupo.css?v=8">
+
+    <!-- Non-blocking secondary view CSS -->
+    <link rel="stylesheet" href="css/camera.css?v=8" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/reveal.css?v=8" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/feed.css?v=8" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/admin.css?v=8" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/run.css?v=8" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="css/leaderboard.css?v=8" media="print" onload="this.media='all'">
+    <noscript>
+        <link rel="stylesheet" href="css/camera.css?v=8">
+        <link rel="stylesheet" href="css/reveal.css?v=8">
+        <link rel="stylesheet" href="css/feed.css?v=8">
+        <link rel="stylesheet" href="css/admin.css?v=8">
+        <link rel="stylesheet" href="css/run.css?v=8">
+        <link rel="stylesheet" href="css/leaderboard.css?v=8">
+    </noscript>
 </head>
 
 <body>
@@ -631,9 +660,9 @@
         </div>
     </section>
 
-    <!-- Supabase JS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/app.js?v=7"></script>
+    <!-- Supabase JS CDN (deferred so HTML parsing is never blocked) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script type="module" src="js/app.js?v=8"></script>
 </body>
 
 </html>

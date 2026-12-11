@@ -1,4 +1,4 @@
-const CACHE_NAME = 'treximo-shell-v7';
+const CACHE_NAME = 'treximo-shell-v8';
 const APP_SHELL = [
     './',
     './index.html',
@@ -51,21 +51,44 @@ self.addEventListener('fetch', (event) => {
 
     const url = new URL(request.url);
 
-    // Never intercept Supabase API / Auth / Realtime / Storage requests
+    // Never intercept Supabase API / Auth / Realtime / Storage or cross-origin requests
     if (url.hostname.endsWith('supabase.co') || url.origin !== self.location.origin) {
         return;
     }
 
-    // Network-first strategy for same-origin app shell (always fresh when online, works offline)
+    const isNavigation =
+        request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+
+    // Network-first for HTML documents so updates land immediately
+    if (isNavigation) {
+        event.respondWith(
+            fetch(request)
+                .then((response) => {
+                    if (response && response.ok) {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                    }
+                    return response;
+                })
+                .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
+        );
+        return;
+    }
+
+    // Stale-while-revalidate for static CSS/JS/SVG assets (0ms instant load + silent update)
     event.respondWith(
-        fetch(request)
-            .then((response) => {
-                if (response && response.ok) {
-                    const copy = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-                }
-                return response;
-            })
-            .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
+        caches.match(request).then((cached) => {
+            const networkFetch = fetch(request)
+                .then((response) => {
+                    if (response && response.ok) {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                    }
+                    return response;
+                })
+                .catch(() => cached);
+
+            return cached || networkFetch;
+        })
     );
 });

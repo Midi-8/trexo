@@ -23,6 +23,14 @@ function loadImageWithCors(url) {
 }
 
 async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) {
+    if (document.fonts && document.fonts.ready) {
+        try {
+            await document.fonts.ready;
+        } catch {
+            // Proceed with fallback fonts
+        }
+    }
+
     const width = 1080;
     const height = 1920;
     const canvas = document.createElement('canvas');
@@ -32,8 +40,8 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
 
     // Background fallback gradient
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, '#111111');
-    bgGrad.addColorStop(1, '#000000');
+    bgGrad.addColorStop(0, '#141416');
+    bgGrad.addColorStop(1, '#0A0A0A');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -54,24 +62,24 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
 
     // Bottom dark gradient vignette for legibility
     const vignette = ctx.createLinearGradient(0, height * 0.45, 0, height);
-    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(1, 'rgba(0, 0, 0, 0.88)');
+    vignette.addColorStop(0, 'rgba(10, 10, 10, 0)');
+    vignette.addColorStop(1, 'rgba(10, 10, 10, 0.9)');
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
 
-    // Top wordmark "tréximo"
-    ctx.font = '900 64px Inter, sans-serif';
+    // Top NRC-style italic condensed wordmark "TRÉXIMO"
+    ctx.font = 'italic 800 68px "Barlow Condensed", Inter, sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#F5F5F7';
     const xLogo = 72;
-    const yLogo = 110;
-    ctx.fillText('tr', xLogo, yLogo);
-    const wTr = ctx.measureText('tr').width;
+    const yLogo = 108;
+    ctx.fillText('TR', xLogo, yLogo);
+    const wTr = ctx.measureText('TR').width;
     ctx.fillStyle = '#CAFF33';
-    ctx.fillText('é', xLogo + wTr, yLogo);
-    const wE = ctx.measureText('é').width;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('ximo', xLogo + wTr + wE, yLogo);
+    ctx.fillText('É', xLogo + wTr, yLogo);
+    const wE = ctx.measureText('É').width;
+    ctx.fillStyle = '#F5F5F7';
+    ctx.fillText('XIMO', xLogo + wTr + wE, yLogo);
 
     // Glass-style Stamp Card
     const cardX = 72;
@@ -79,29 +87,29 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText }) 
     const cardW = width - 144;
     const cardH = 300;
 
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
-    ctx.fillStyle = 'rgba(20, 20, 20, 0.72)';
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+    ctx.fillStyle = 'rgba(20, 20, 22, 0.78)';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(202, 255, 51, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(202, 255, 51, 0.42)';
     ctx.stroke();
 
     // Tag
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 30px Inter, sans-serif';
+    ctx.fillStyle = '#8E8E93';
+    ctx.font = '700 28px Inter, sans-serif';
     ctx.fillText(tagText, cardX + 48, cardY + 46);
 
     // Distance / Headline
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 104px Inter, sans-serif';
-    ctx.fillText(distanceText, cardX + 48, cardY + 98);
+    ctx.fillStyle = '#F5F5F7';
+    ctx.font = 'italic 800 116px "Barlow Condensed", Inter, sans-serif';
+    ctx.fillText(distanceText, cardX + 48, cardY + 92);
 
     // Pace
     ctx.fillStyle = '#CAFF33';
-    ctx.font = '800 38px Inter, sans-serif';
-    ctx.fillText(paceText, cardX + 48, cardY + 224);
+    ctx.font = '700 36px Inter, sans-serif';
+    ctx.fillText(paceText, cardX + 48, cardY + 226);
 
-    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.95));
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.94));
 }
 
 export function createRevealController({ onBack }) {

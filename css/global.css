@@ -43,6 +43,13 @@ body {
     inset: 0;
 }
 
+button,
+a,
+input,
+select {
+    touch-action: manipulation;
+}
+
 .accent-volt {
     color: var(--accent-volt);
 }
@@ -75,6 +82,7 @@ body {
     background-color: var(--bg-primary);
     display: flex;
     flex-direction: column;
+    contain: layout style;
 }
 
 .spa-view.hidden {
@@ -314,4 +322,15 @@ body {
 #rewardBackBtn {
     width: 100%;
     margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

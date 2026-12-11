@@ -14,7 +14,7 @@ const STARTER_POSTS = [
         club_name: 'Monsanto Runners',
         author_name: 'Monsanto Runners',
         photo_url:
-            'https://images.unsplash.com/photo-1552674605-15cff6f030cc?q=80&w=1080&auto=format&fit=crop',
+            'https://images.unsplash.com/photo-1552674605-15cff6f030cc?q=75&w=900&auto=format&fit=crop',
         distance_km: 10.2,
         pace_label: '4:50/KM',
         likes_count: 124,
@@ -27,7 +27,7 @@ const STARTER_POSTS = [
         club_name: 'Night Owls',
         author_name: 'Night Owls',
         photo_url:
-            'https://images.unsplash.com/photo-1571008887538-b36bb32f4571?q=80&w=1080&auto=format&fit=crop',
+            'https://images.unsplash.com/photo-1571008887538-b36bb32f4571?q=75&w=900&auto=format&fit=crop',
         distance_km: 5.0,
         pace_label: '5:15/KM',
         likes_count: 89,
@@ -279,14 +279,21 @@ export function createFeedController({
         postsCache = posts;
         feedScroller.innerHTML = '';
 
-        posts.forEach((post) => {
+        posts.forEach((post, index) => {
             const isLiked = likedIds.has(post.id);
             const postComments = commentsMap[post.id] || [];
 
             const article = document.createElement('article');
             article.className = 'feed-post';
             article.dataset.postId = post.id;
-            article.style.backgroundImage = `linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url("${post.photo_url}")`;
+
+            const bgImg = document.createElement('img');
+            bgImg.className = 'feed-post-img';
+            bgImg.src = post.photo_url;
+            bgImg.alt = `Foto de ${post.club_name || post.group_code || 'tréximo'}`;
+            bgImg.decoding = 'async';
+            bgImg.loading = index === 0 ? 'eager' : 'lazy';
+            if (index === 0) bgImg.fetchPriority = 'high';
 
             const gradient = document.createElement('div');
             gradient.className = 'feed-gradient';
@@ -362,7 +369,7 @@ export function createFeedController({
             });
 
             reactions.append(likeBtn, commentBtn, shareBtn);
-            article.append(gradient, clubInfo, stamp, reactions);
+            article.append(bgImg, gradient, clubInfo, stamp, reactions);
             feedScroller.appendChild(article);
         });
     }

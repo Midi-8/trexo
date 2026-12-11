@@ -43,18 +43,32 @@
     height: 100dvh;
     scroll-snap-align: start;
     scroll-snap-stop: always;
-    background-size: cover;
-    background-position: center;
+    background-color: var(--bg-card);
+    overflow: hidden;
+}
+
+.feed-post-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    z-index: 1;
 }
 
 .feed-gradient {
     position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 46%;
-    background: linear-gradient(to top, rgba(10, 10, 10, 0.92) 0%, rgba(10, 10, 10, 0.45) 50%, transparent 100%);
+    inset: 0;
+    background: linear-gradient(
+        to bottom,
+        rgba(10, 10, 10, 0.42) 0%,
+        transparent 32%,
+        rgba(10, 10, 10, 0.45) 68%,
+        rgba(10, 10, 10, 0.92) 100%
+    );
     pointer-events: none;
+    z-index: 2;
 }
 
 .feed-club-info {

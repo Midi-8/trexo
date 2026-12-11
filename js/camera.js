@@ -348,14 +348,21 @@ export function createCameraController({
                     const hasVideoFrame =
                         camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
 
+                    const maxSide = 1440;
+                    const drawFrameToCanvas = () => {
+                        const scale = Math.min(1, maxSide / Math.max(camVideoFeed.videoWidth, camVideoFeed.videoHeight));
+                        camCanvas.width = Math.round(camVideoFeed.videoWidth * scale);
+                        camCanvas.height = Math.round(camVideoFeed.videoHeight * scale);
+                        const ctx = camCanvas.getContext('2d');
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = 'high';
+                        ctx.drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
+                    };
+
                     if (isDemoMode()) {
                         let photoDataUrl;
                         if (hasVideoFrame && camCanvas) {
-                            camCanvas.width = camVideoFeed.videoWidth;
-                            camCanvas.height = camVideoFeed.videoHeight;
-                            camCanvas
-                                .getContext('2d')
-                                .drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
+                            drawFrameToCanvas();
                             photoDataUrl = camCanvas.toDataURL('image/jpeg', 0.82);
                         } else {
                             photoDataUrl = createFallbackPhotoDataUrl(gCode, uName);
@@ -368,9 +375,7 @@ export function createCameraController({
                         throw new Error('Câmara indisponível — usa o botão de Galeria.');
                     }
 
-                    camCanvas.width = camVideoFeed.videoWidth;
-                    camCanvas.height = camVideoFeed.videoHeight;
-                    camCanvas.getContext('2d').drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
+                    drawFrameToCanvas();
 
                     const imageBlob = await new Promise((resolve) =>
                         camCanvas.toBlob(resolve, 'image/jpeg', 0.82)

@@ -377,9 +377,8 @@ function initApp() {
         updateGroupUI(currentProfile);
         syncCheckInStatus();
         homeDataController.load();
-        feedController.load();
         showView(viewHome);
-        showToast(`Modo Demo ativo • Grupo ${groupCode}`, 3000, 'volt');
+        showToast(`Modo Demo ativo • Grupo ${groupCode}`, 2800, 'volt');
     }
 
     // --- AUTH & PROFILE ROUTING ---
@@ -477,13 +476,13 @@ function initApp() {
     if (urlParams.get('demo') === '1' || !supabase) {
         enterDemoMode();
     } else {
-        // Fast failsafe (1.5s): if Supabase is paused/offline, open directly in Demo Mode
+        // Fast failsafe (900ms): if Supabase is paused/offline, open directly in Demo Mode
         setTimeout(() => {
             if (!authResolved && activeView === viewLoading) {
                 if (forceLoginScreen) showView(viewOnboarding);
                 else enterDemoMode();
             }
-        }, 1500);
+        }, 900);
 
         supabase.auth.onAuthStateChange(async (event, session) => {
             if (demoMode) return;
@@ -530,7 +529,6 @@ function initApp() {
                 connectRouletteListener(profile.current_group_code, profile.full_name);
                 syncCheckInStatus();
                 homeDataController.load();
-                feedController.load();
                 showView(viewHome);
             } catch (err) {
                 console.error('Erro crítico no router de autenticação:', err);

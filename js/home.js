@@ -402,37 +402,41 @@ export function createHomeDataController({
             return;
         }
 
-        try {
-            const { data, error } = await withTimeout(
+        // Fetch training, weekly schedule, and group check-ins in parallel (eliminates 3x waterfall)
+        const [trainingRes, scheduleRes, checkinsRes] = await Promise.allSettled([
+            withTimeout(
                 supabase.from('trainings').select('*').eq('group_code', gCode).single(),
                 REQUEST_TIMEOUT_MS,
                 'Timeout ao carregar treino.'
-            );
-
-            if (!error && data) {
-                writeLocalTraining(gCode, data);
-                renderTraining(data);
-            } else {
-                renderTraining(readLocalTraining(gCode));
-            }
-        } catch {
-            renderTraining(readLocalTraining(gCode));
-        }
-
-        try {
-            const { data, error } = await supabase
+            ),
+            supabase
                 .from('group_schedule')
                 .select('*')
                 .eq('group_code', gCode)
-                .order('sort_order', { ascending: true });
+                .order('sort_order', { ascending: true }),
+            supabase.from('checkins').select('name').eq('group_code', gCode)
+        ]);
 
-            if (!error && Array.isArray(data) && data.length > 0) {
-                currentSchedule = data;
-                writeLocalSchedule(gCode, data);
-            } else {
-                currentSchedule = readLocalSchedule(gCode);
-            }
-        } catch {
+        if (
+            trainingRes.status === 'fulfilled' &&
+            !trainingRes.value.error &&
+            trainingRes.value.data
+        ) {
+            writeLocalTraining(gCode, trainingRes.value.data);
+            renderTraining(trainingRes.value.data);
+        } else {
+            renderTraining(readLocalTraining(gCode));
+        }
+
+        if (
+            scheduleRes.status === 'fulfilled' &&
+            !scheduleRes.value.error &&
+            Array.isArray(scheduleRes.value.data) &&
+            scheduleRes.value.data.length > 0
+        ) {
+            currentSchedule = scheduleRes.value.data;
+            writeLocalSchedule(gCode, scheduleRes.value.data);
+        } else {
             currentSchedule = readLocalSchedule(gCode);
         }
 
@@ -441,16 +445,13 @@ export function createHomeDataController({
         }
         renderScheduleStrip();
 
-        try {
-            const { data, error } = await supabase
-                .from('checkins')
-                .select('name')
-                .eq('group_code', gCode);
-
-            if (!error && Array.isArray(data)) {
-                renderStreaks(data);
-            }
-        } catch {
+        if (
+            checkinsRes.status === 'fulfilled' &&
+            !checkinsRes.value.error &&
+            Array.isArray(checkinsRes.value.data)
+        ) {
+            renderStreaks(checkinsRes.value.data);
+        } else {
             renderStreaks([]);
         }
     }
