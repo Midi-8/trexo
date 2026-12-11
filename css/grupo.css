@@ -349,11 +349,16 @@
     letter-spacing: 0.06em;
     border: 2px solid var(--accent-volt);
     box-shadow: 0 0 24px rgba(202, 255, 51, 0.16);
-    cursor: default;
+    cursor: pointer;
 }
 
 .home-massive-cta.checked-in:hover {
-    transform: none;
+    background-color: rgba(202, 255, 51, 0.08);
+    transform: scale(1.03);
+}
+
+.home-massive-cta.checked-in:active {
+    transform: scale(0.93);
 }
 
 /* Pace Modal Bottom Sheet */
@@ -454,6 +459,33 @@
 .home-pace-btn:active {
     transform: scale(0.98);
     border-color: var(--accent-volt);
+}
+
+.home-pace-btn.is-selected {
+    background-color: var(--accent-volt-dim);
+    border-color: var(--accent-volt);
+}
+
+.cancel-checkin-btn {
+    width: 100%;
+    height: 46px;
+    margin-top: 14px;
+    background-color: transparent;
+    color: #FF453A;
+    border: 1px solid rgba(255, 69, 58, 0.35);
+    border-radius: 999px;
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.15s;
+}
+
+.cancel-checkin-btn:active {
+    background-color: rgba(255, 69, 58, 0.12);
+    transform: scale(0.98);
 }
 
 .pace-name {

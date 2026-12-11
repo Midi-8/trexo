@@ -93,6 +93,8 @@ function initApp() {
     const homeInButton = document.getElementById('homeInButton');
     const homePaceModal = document.getElementById('homePaceModal');
     const homeModalOverlay = document.getElementById('homeModalOverlay');
+    const homeModalTitle = document.getElementById('homeModalTitle');
+    const cancelCheckInBtn = document.getElementById('cancelCheckInBtn');
     const homePaceBtns = document.querySelectorAll('.home-pace-btn');
 
     // --- APP STATE ---
@@ -104,6 +106,7 @@ function initApp() {
     let isEditingProfile = false;
     let latestGroupPhotoUrl = '';
     let demoMode = false;
+    let currentSelectedPace = '';
 
     const isDemoMode = () => demoMode;
 
@@ -358,13 +361,15 @@ function initApp() {
     }
 
     function resetCheckInButton() {
+        currentSelectedPace = '';
         if (!homeInButton) return;
         homeInButton.textContent = 'IN';
         homeInButton.classList.remove('checked-in');
         homeInButton.disabled = false;
     }
 
-    function setCheckedInState() {
+    function setCheckedInState(pace = '') {
+        if (pace) currentSelectedPace = pace;
         if (!homeInButton) return;
         homeInButton.textContent = 'DENTRO';
         homeInButton.classList.add('checked-in');
@@ -378,7 +383,8 @@ function initApp() {
 
         if (demoMode) {
             const demoList = readDemoCheckins(gCode);
-            if (demoList.some((c) => c.name === uName)) setCheckedInState();
+            const existing = demoList.find((c) => c.name === uName);
+            if (existing) setCheckedInState(existing.pace);
             return;
         }
 
@@ -386,13 +392,13 @@ function initApp() {
         try {
             const { data, error } = await supabase
                 .from('checkins')
-                .select('name')
+                .select('name, pace')
                 .eq('group_code', gCode)
                 .eq('name', uName)
                 .limit(1);
 
             if (!error && Array.isArray(data) && data.length > 0) {
-                setCheckedInState();
+                setCheckedInState(data[0].pace || '');
             }
         } catch (err) {
             console.error('Erro ao sincronizar check-in:', err);
@@ -807,6 +813,19 @@ function initApp() {
     // --- HOME EVENT LOGIC ---
     function openHomeModal() {
         if (!homeModalOverlay || !homePaceModal) return;
+        const isCheckedIn = Boolean(homeInButton?.classList.contains('checked-in'));
+
+        if (homeModalTitle) {
+            homeModalTitle.textContent = isCheckedIn ? 'ALTERAR O TEU RITMO' : 'ESCOLHE O TEU RITMO';
+        }
+        if (cancelCheckInBtn) {
+            cancelCheckInBtn.classList.toggle('hidden', !isCheckedIn);
+        }
+        homePaceBtns.forEach((btn) => {
+            const btnPace = btn.dataset.pace || btn.textContent.trim();
+            btn.classList.toggle('is-selected', isCheckedIn && btnPace === currentSelectedPace);
+        });
+
         homeModalOverlay.classList.add('is-open');
         homePaceModal.classList.add('is-open');
         homeModalOverlay.setAttribute('aria-hidden', 'false');
@@ -823,9 +842,7 @@ function initApp() {
 
     if (homeInButton) {
         homeInButton.addEventListener('click', () => {
-            if (!homeInButton.classList.contains('checked-in')) {
-                openHomeModal();
-            }
+            openHomeModal();
         });
     }
 
@@ -839,13 +856,51 @@ function initApp() {
         }
     });
 
+    if (cancelCheckInBtn) {
+        cancelCheckInBtn.addEventListener('click', async () => {
+            const prevPace = currentSelectedPace;
+            closeHomeModal();
+            resetCheckInButton();
+
+            try {
+                const uName = getActiveUserName();
+                const gCode = getActiveGroupCode();
+
+                if (demoMode) {
+                    const list = readDemoCheckins(gCode).filter((c) => c.name !== uName);
+                    writeDemoCheckins(gCode, list);
+                    homeDataController.renderStreaks(list);
+                    showToast('Presença cancelada.', 2500, 'light');
+                    return;
+                }
+
+                const { error } = await supabase
+                    .from('checkins')
+                    .delete()
+                    .eq('group_code', gCode)
+                    .eq('name', uName);
+
+                if (error) throw error;
+                homeDataController.load();
+                showToast('Presença cancelada.', 2500, 'light');
+            } catch (err) {
+                console.error('Erro ao cancelar check-in:', err);
+                setCheckedInState(prevPace);
+                showToast('Erro ao cancelar presença.', 3000, 'error');
+            }
+        });
+    }
+
     homePaceBtns.forEach((btn) => {
         btn.addEventListener('click', async () => {
-            if (!homeInButton || homeInButton.classList.contains('checked-in')) return;
+            if (!homeInButton) return;
 
+            const wasCheckedIn = homeInButton.classList.contains('checked-in');
+            const prevPace = currentSelectedPace;
             const selectedPace = btn.dataset.pace || btn.textContent.trim();
+
             closeHomeModal();
-            setCheckedInState();
+            setCheckedInState(selectedPace);
 
             try {
                 const uName = getActiveUserName();
@@ -853,24 +908,47 @@ function initApp() {
 
                 if (demoMode) {
                     const list = readDemoCheckins(gCode);
-                    list.push({ pace: selectedPace, name: uName, group_code: gCode });
+                    const existingIdx = list.findIndex((c) => c.name === uName);
+                    if (existingIdx >= 0) {
+                        list[existingIdx] = { ...list[existingIdx], pace: selectedPace };
+                    } else {
+                        list.push({ pace: selectedPace, name: uName, group_code: gCode });
+                    }
                     writeDemoCheckins(gCode, list);
                     homeDataController.renderStreaks(list);
-                    showToast(`Check-in confirmado: ${selectedPace}`, 2500, 'volt');
+                    showToast(
+                        wasCheckedIn ? `Ritmo alterado: ${selectedPace}` : `Check-in confirmado: ${selectedPace}`,
+                        2500,
+                        'volt'
+                    );
                     return;
                 }
 
-                const { error } = await supabase
-                    .from('checkins')
-                    .insert([{ pace: selectedPace, name: uName, group_code: gCode }]);
+                if (wasCheckedIn) {
+                    const { error } = await supabase
+                        .from('checkins')
+                        .update({ pace: selectedPace })
+                        .eq('group_code', gCode)
+                        .eq('name', uName);
+                    if (error) throw error;
+                } else {
+                    const { error } = await supabase
+                        .from('checkins')
+                        .insert([{ pace: selectedPace, name: uName, group_code: gCode }]);
+                    if (error) throw error;
+                }
 
-                if (error) throw error;
                 homeDataController.load();
-                showToast(`Check-in confirmado: ${selectedPace}`, 2500, 'volt');
+                showToast(
+                    wasCheckedIn ? `Ritmo alterado: ${selectedPace}` : `Check-in confirmado: ${selectedPace}`,
+                    2500,
+                    'volt'
+                );
             } catch (err) {
                 console.error('Erro ao registar check-in:', err);
-                resetCheckInButton();
-                showToast('Erro ao registar check-in. Tenta novamente.', 3000, 'error');
+                if (wasCheckedIn) setCheckedInState(prevPace);
+                else resetCheckInButton();
+                showToast('Erro ao guardar ritmo. Tenta novamente.', 3000, 'error');
             }
         });
     });
