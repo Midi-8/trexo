@@ -6,7 +6,7 @@ export const SUPABASE_URL =
     import.meta.env.VITE_SUPABASE_URL || 'https://uslkwgjhiokbveaegsbn.supabase.co';
 export const SUPABASE_KEY =
     import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_o8KSgp6Ij2Ia3llmsXGwLQ_jA14M8jS';
-export const GITHUB_PAGES_REDIRECT = 'https://miguelmarques7.github.io/treximo/index.html';
+export const GITHUB_PAGES_REDIRECT = 'https://midi-8.github.io/treximo/';
 export const REQUEST_TIMEOUT_MS = 8000;
 
 export function createSupabaseClient() {
@@ -18,7 +18,7 @@ export function createSupabaseClient() {
 }
 
 export function getOAuthRedirectUrl() {
-    if (window.location.hostname === 'miguelmarques7.github.io') {
+    if (window.location.hostname === 'midi-8.github.io') {
         return GITHUB_PAGES_REDIRECT;
     }
     return `${window.location.origin}${window.location.pathname}`;
