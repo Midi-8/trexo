@@ -14,8 +14,10 @@ import {
 import {
     captureInviteGroupCode,
     clearPendingInviteGroup,
-    generateGroupCode,
     getPendingInviteGroup,
+    getRoleLabel,
+    isGroupAdminRole,
+    isGroupOwnerRole,
     sanitizeGroupCode
 } from './groups.js';
 import { createInviteModalController } from './invite-modal.js';
@@ -80,6 +82,7 @@ function initApp() {
     const viewLoading = document.getElementById('view-loading');
     const viewOnboarding = document.getElementById('view-onboarding');
     const viewCompleteProfile = document.getElementById('view-complete-profile');
+    const viewGroupSetup = document.getElementById('view-group-setup');
     const viewHome = document.getElementById('view-home');
     const viewCamera = document.getElementById('view-camera');
     const viewReward = document.getElementById('view-reward');
@@ -95,6 +98,7 @@ function initApp() {
         viewLoading,
         viewOnboarding,
         viewCompleteProfile,
+        viewGroupSetup,
         viewHome,
         viewCamera,
         viewReward,
@@ -129,6 +133,7 @@ function initApp() {
     // --- APP STATE ---
     let currentUser = null;
     let currentProfile = null;
+    let currentGroupInfo = null;
     let activeView = viewLoading;
     let showViewTimer = null;
     let authResolved = false;
@@ -150,6 +155,10 @@ function initApp() {
         return currentProfile?.current_group_code || 'NO_GROUP';
     }
 
+    function getEffectiveRole() {
+        return currentGroupInfo?.my_role || currentProfile?.role || 'member';
+    }
+
     // Show invite banner if user arrived via ?group=CODE
     if (invitedGroup && inviteNoticeBanner) {
         inviteNoticeBanner.textContent = `Convidado para o grupo ${invitedGroup}`;
@@ -164,7 +173,8 @@ function initApp() {
     const homeDataController = createHomeDataController({
         supabase,
         getCurrentUser: () => currentUser,
-        getActiveGroupCode
+        getActiveGroupCode,
+        isCurrentUserAdmin: () => isGroupAdminRole(getEffectiveRole())
     });
 
     const feedController = createFeedController({
@@ -253,10 +263,14 @@ function initApp() {
         supabase,
         getCurrentUser: () => currentUser,
         getCurrentProfile: () => currentProfile,
+        getGroupInfo: () => currentGroupInfo,
+        getEffectiveRole,
         getActiveGroupCode,
         getActiveUserName,
         onBack: () => showView(viewHome),
         onEditDetails: () => openProfileView({ editMode: true }),
+        onSwitchGroup: () => openGroupSetupView({ mode: 'join', allowCancel: true }),
+        onLogout: handleLogout,
         onOpenRunStory: ({ distanceKm, paceLabel, routePoints }) => {
             revealController.setData({
                 photoUrl: latestGroupPhotoUrl,
@@ -292,6 +306,8 @@ function initApp() {
         supabase,
         getCurrentUser: () => currentUser,
         getCurrentProfile: () => currentProfile,
+        getGroupInfo: () => currentGroupInfo,
+        getEffectiveRole,
         getActiveGroupCode,
         getActiveUserName,
         getCurrentTraining: () => homeDataController.getCurrentTraining(),
@@ -309,6 +325,8 @@ function initApp() {
                 groupCode: getActiveGroupCode()
             });
         },
+        onSwitchGroup: () => openGroupSetupView({ mode: 'join', allowCancel: true }),
+        onLeaveGroup: handleLeaveGroup,
         onPassTorch: async (memberName) => {
             const res = await homeDataController.passTorch(memberName);
             if (!res?.ok) {
@@ -328,6 +346,7 @@ function initApp() {
         getActiveGroupCode,
         getActiveUserName,
         getCurrentProfile: () => currentProfile,
+        getEffectiveRole,
         getCurrentTraining: () => homeDataController.getCurrentTraining(),
         onBack: () => showView(viewHome)
     });
@@ -391,6 +410,8 @@ function initApp() {
 
     function updateGroupUI(profile) {
         const groupCode = profile?.current_group_code;
+        const groupName = currentGroupInfo?.name;
+        const role = getEffectiveRole();
         const avatarCfg = getSavedAvatarConfig(profile);
         const uName = profile?.full_name || getActiveUserName();
         renderAvatarInto(homeProfileBtn, avatarCfg, uName);
@@ -398,7 +419,7 @@ function initApp() {
 
         if (homeGroupBadge) {
             if (groupCode) {
-                homeGroupBadge.textContent = `GRUPO ${groupCode}`;
+                homeGroupBadge.textContent = groupName || `GRUPO ${groupCode}`;
                 homeGroupBadge.classList.remove('hidden');
             } else {
                 homeGroupBadge.classList.add('hidden');
@@ -418,10 +439,18 @@ function initApp() {
             }
         }
 
+        const adminRoleBadge = document.getElementById('adminRoleBadge');
+        if (adminRoleBadge) {
+            adminRoleBadge.textContent = getRoleLabel(role);
+        }
+
+        const adminGroupNameInput = document.getElementById('adminGroupNameInput');
+        if (adminGroupNameInput && document.activeElement !== adminGroupNameInput) {
+            adminGroupNameInput.value = groupName || (groupCode ? `Grupo ${groupCode}` : '');
+        }
+
         if (adminTriggerBtn) {
-            const hasExplicitRole = typeof profile?.role === 'string' && profile.role.length > 0;
-            const canAccessAdmin = !hasExplicitRole || profile.role === 'captain';
-            adminTriggerBtn.classList.toggle('hidden', !canAccessAdmin);
+            adminTriggerBtn.classList.toggle('hidden', !groupCode || !isGroupAdminRole(role));
         }
     }
 
@@ -430,20 +459,12 @@ function initApp() {
         const weightInput = document.getElementById('profileWeight');
         const paceInput = document.getElementById('profilePace');
         const levelSelect = document.getElementById('profileLevel');
-        const groupInput = document.getElementById('profileGroup');
 
         if (profile) {
             if (heightInput && profile.height_cm) heightInput.value = profile.height_cm;
             if (weightInput && profile.weight_kg) weightInput.value = profile.weight_kg;
             if (paceInput && profile.pace_avg) paceInput.value = formatPaceFromSeconds(profile.pace_avg);
             if (levelSelect && profile.athlete_level) levelSelect.value = profile.athlete_level;
-            if (groupInput && profile.current_group_code) groupInput.value = profile.current_group_code;
-        }
-
-        // Pre-fill group code automatically if user came via invite link ?group=CODE
-        const pendingInvite = getPendingInviteGroup();
-        if (groupInput && pendingInvite && !groupInput.value) {
-            groupInput.value = pendingInvite;
         }
     }
 
@@ -457,14 +478,155 @@ function initApp() {
         if (titleEl) titleEl.textContent = editMode ? 'EDITAR PERFIL' : 'O TEU PERFIL';
         if (subtitleEl) {
             subtitleEl.textContent = editMode
-                ? 'Atualiza os teus dados ou muda de grupo.'
-                : 'Preenche os teus dados para entrar no grupo.';
+                ? 'Atualiza os teus dados de atleta.'
+                : 'Preenche os teus dados base para começar.';
         }
-        if (saveBtn) saveBtn.textContent = editMode ? 'Guardar Alterações' : 'Guardar e Entrar';
+        if (saveBtn) {
+            saveBtn.textContent = editMode
+                ? 'Guardar alterações'
+                : currentProfile?.current_group_code
+                  ? 'Guardar e continuar'
+                  : 'Continuar';
+        }
         if (cancelBtn) cancelBtn.classList.toggle('hidden', !editMode);
 
         prefillProfileForm(currentProfile);
         showView(viewCompleteProfile);
+    }
+
+    function setGroupSetupMode(mode) {
+        const isJoin = mode !== 'create';
+        const modeJoinBtn = document.getElementById('groupModeJoinBtn');
+        const modeCreateBtn = document.getElementById('groupModeCreateBtn');
+        const joinForm = document.getElementById('joinGroupForm');
+        const createForm = document.getElementById('createGroupForm');
+
+        if (modeJoinBtn) {
+            modeJoinBtn.classList.toggle('is-active', isJoin);
+            modeJoinBtn.setAttribute('aria-selected', String(isJoin));
+        }
+        if (modeCreateBtn) {
+            modeCreateBtn.classList.toggle('is-active', !isJoin);
+            modeCreateBtn.setAttribute('aria-selected', String(!isJoin));
+        }
+        if (joinForm) joinForm.classList.toggle('hidden', !isJoin);
+        if (createForm) createForm.classList.toggle('hidden', isJoin);
+    }
+
+    function openGroupSetupView({ mode = 'join', allowCancel = false } = {}) {
+        const pendingInvite = getPendingInviteGroup();
+        const inviteBanner = document.getElementById('groupSetupInviteBanner');
+        const joinInput = document.getElementById('joinGroupCodeInput');
+        const cancelBtns = document.querySelectorAll('.group-setup-cancel-btn');
+        const logoutBtns = document.querySelectorAll('.group-setup-logout-btn');
+        const titleEl = document.getElementById('groupSetupTitle');
+
+        if (titleEl) {
+            titleEl.textContent = allowCancel ? 'MUDAR OU CRIAR GRUPO' : 'ENTRA OU CRIA UM GRUPO';
+        }
+        if (inviteBanner) {
+            if (pendingInvite) {
+                inviteBanner.textContent = `Convidado para o grupo ${pendingInvite}`;
+                inviteBanner.classList.remove('hidden');
+            } else {
+                inviteBanner.classList.add('hidden');
+            }
+        }
+        if (joinInput) {
+            joinInput.value = pendingInvite || '';
+        }
+
+        cancelBtns.forEach((btn) => btn.classList.toggle('hidden', !allowCancel));
+        logoutBtns.forEach((btn) => btn.classList.toggle('hidden', allowCancel));
+
+        setGroupSetupMode(pendingInvite ? 'join' : mode);
+        showView(viewGroupSetup);
+    }
+
+    async function loadGroupInfo(profile) {
+        if (!supabase || !profile?.current_group_code) {
+            currentGroupInfo = null;
+            return null;
+        }
+        try {
+            const { data, error } = await supabase.rpc('get_my_group_info');
+            if (!error && data) {
+                currentGroupInfo = data;
+                if (data.my_role && currentProfile) {
+                    currentProfile = { ...currentProfile, role: data.my_role };
+                }
+                return data;
+            }
+        } catch {
+            // Fallback for databases before migration 009
+        }
+        currentGroupInfo = {
+            code: profile.current_group_code,
+            name: '',
+            my_role: profile.role || 'member',
+            members_count: 1
+        };
+        return currentGroupInfo;
+    }
+
+    async function activateGroupSession(profile, groupInfo = null) {
+        currentProfile = profile;
+        if (groupInfo) {
+            currentGroupInfo = groupInfo;
+        } else {
+            await loadGroupInfo(profile);
+        }
+
+        const gCode = currentProfile.current_group_code;
+        clearPendingInviteGroup();
+        localStorage.setItem('userName', currentProfile.full_name || getActiveUserName());
+        localStorage.setItem('groupCode', gCode);
+
+        updateGroupUI(currentProfile);
+        connectRouletteListener(gCode, currentProfile.full_name);
+        liveRunController.connect(gCode);
+        syncCheckInStatus();
+        invalidateTabCache();
+        homeDataController.load();
+        lastTabLoadAt.home = Date.now();
+        showView(viewHome);
+    }
+
+    async function handleLeaveGroup() {
+        const gCode = getActiveGroupCode();
+        if (!supabase || !gCode || gCode === 'NO_GROUP') return;
+        const ok = window.confirm('Tens a certeza que queres sair deste grupo?');
+        if (!ok) return;
+
+        try {
+            const { error } = await withTimeout(
+                supabase.rpc('leave_group'),
+                REQUEST_TIMEOUT_MS,
+                'Timeout ao sair do grupo.'
+            );
+            if (error) throw error;
+
+            groupHubController.unsubscribe();
+            liveRunController.disconnect();
+            if (rouletteChannel) {
+                supabase.removeChannel(rouletteChannel);
+                rouletteChannel = null;
+            }
+            localStorage.removeItem('groupCode');
+            resetCheckInButton();
+            invalidateTabCache();
+
+            currentGroupInfo = null;
+            if (currentProfile) {
+                currentProfile = { ...currentProfile, current_group_code: '', role: 'member' };
+            }
+            updateGroupUI(currentProfile);
+            showToast('Saíste do grupo.', 2400, 'light');
+            openGroupSetupView({ mode: 'join', allowCancel: false });
+        } catch (err) {
+            console.error('Erro ao sair do grupo:', err);
+            showToast(err?.message || 'Não foi possível sair do grupo.', 3000, 'error');
+        }
     }
 
     // --- AUTH & PROFILE ROUTING ---
@@ -600,6 +762,7 @@ function initApp() {
                 if (!session) {
                     currentUser = null;
                     currentProfile = null;
+                    currentGroupInfo = null;
                     latestGroupPhotoUrl = '';
                     groupHubController.unsubscribe();
                     liveRunController.disconnect();
@@ -622,23 +785,21 @@ function initApp() {
                 currentUser = session.user;
                 const profile = await checkUserProfile(currentUser.id);
 
-                if (!profile || !profile.height_cm || !profile.current_group_code) {
+                if (!profile || !profile.height_cm) {
                     currentProfile = profile;
                     openProfileView({ editMode: false });
                     return;
                 }
 
-                currentProfile = profile;
-                clearPendingInviteGroup();
-                localStorage.setItem('userName', profile.full_name || getActiveUserName());
-                localStorage.setItem('groupCode', profile.current_group_code);
+                if (!profile.current_group_code) {
+                    currentProfile = profile;
+                    localStorage.setItem('userName', profile.full_name || getActiveUserName());
+                    updateGroupUI(profile);
+                    openGroupSetupView({ mode: 'join', allowCancel: false });
+                    return;
+                }
 
-                updateGroupUI(profile);
-                connectRouletteListener(profile.current_group_code, profile.full_name);
-                liveRunController.connect(profile.current_group_code);
-                syncCheckInStatus();
-                homeDataController.load();
-                showView(viewHome);
+                await activateGroupSession(profile);
             } catch (err) {
                 console.error('Erro crítico no router de autenticação:', err);
                 if (currentUser) openProfileView({ editMode: false });
@@ -807,16 +968,6 @@ function initApp() {
     const saveProfileBtn = document.getElementById('saveProfileBtn');
     const profileCancelBtn = document.getElementById('profileCancelBtn');
     const profileLogoutBtn = document.getElementById('profileLogoutBtn');
-    const generateGroupBtn = document.getElementById('generateGroupBtn');
-    const profileGroupInput = document.getElementById('profileGroup');
-
-    if (generateGroupBtn && profileGroupInput) {
-        generateGroupBtn.addEventListener('click', () => {
-            const newCode = generateGroupCode();
-            profileGroupInput.value = newCode;
-            showToast(`Código gerado: ${newCode}`, 2500, 'volt');
-        });
-    }
 
     if (profileLogoutBtn) {
         profileLogoutBtn.addEventListener('click', handleLogout);
@@ -831,7 +982,7 @@ function initApp() {
 
     if (homeGroupBadge) {
         homeGroupBadge.addEventListener('click', () => {
-            openProfileView({ editMode: true });
+            openGroupSetupView({ mode: 'join', allowCancel: true });
         });
     }
 
@@ -852,7 +1003,6 @@ function initApp() {
             const weightNum = Number(document.getElementById('profileWeight')?.value);
             const paceSeconds = parsePaceToSeconds(document.getElementById('profilePace')?.value);
             const level = document.getElementById('profileLevel')?.value;
-            const group = sanitizeGroupCode(document.getElementById('profileGroup')?.value);
 
             if (!heightNum || heightNum < 100 || heightNum > 250) {
                 showToast('Indica uma altura válida (100 a 250 cm).', 3000, 'error');
@@ -866,13 +1016,13 @@ function initApp() {
                 showToast('Indica um pace válido (ex: 05:30).', 3000, 'error');
                 return;
             }
-            if (!level || !group) {
-                showToast('Preenche todos os campos corretamente.', 3000, 'error');
+            if (!level) {
+                showToast('Escolhe o teu nível de corrida.', 3000, 'error');
                 return;
             }
 
             if (saveProfileBtn) {
-                saveProfileBtn.textContent = 'A Guardar...';
+                saveProfileBtn.textContent = 'A guardar...';
                 saveProfileBtn.disabled = true;
             }
 
@@ -889,26 +1039,26 @@ function initApp() {
                     height_cm: heightNum,
                     weight_kg: weightNum,
                     pace_avg: paceSeconds,
-                    athlete_level: level || 'Iniciante',
-                    current_group_code: group
+                    athlete_level: level || 'Iniciante'
                 };
 
-                const profileData = { id: currentUser.id, ...baseFields };
-
-                let { error } = isEditingProfile
+                const hasExistingProfile = Boolean(currentProfile?.id);
+                let { error } = hasExistingProfile
                     ? await withTimeout(
                           supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
                           REQUEST_TIMEOUT_MS,
-                          'Timeout ao atualizar perfil no Supabase.'
+                          'Timeout ao atualizar perfil.'
                       )
                     : await withTimeout(
-                          supabase.from('profiles').insert(profileData),
+                          supabase
+                              .from('profiles')
+                              .insert({ id: currentUser.id, ...baseFields, current_group_code: '' }),
                           REQUEST_TIMEOUT_MS,
-                          'Timeout ao criar perfil no Supabase.'
+                          'Timeout ao criar perfil.'
                       );
 
                 if (
-                    !isEditingProfile &&
+                    !hasExistingProfile &&
                     error &&
                     (error.code === '23505' ||
                         error.message?.toLowerCase().includes('duplicate') ||
@@ -917,41 +1067,160 @@ function initApp() {
                     const updateResult = await withTimeout(
                         supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
                         REQUEST_TIMEOUT_MS,
-                        'Timeout ao atualizar perfil no Supabase.'
+                        'Timeout ao atualizar perfil.'
                     );
                     error = updateResult.error;
                 }
 
                 if (error) throw error;
-                currentProfile = { ...(currentProfile || {}), ...profileData };
-
-                isEditingProfile = false;
-                clearPendingInviteGroup();
+                currentProfile = { ...(currentProfile || {}), id: currentUser.id, ...baseFields };
                 localStorage.setItem('userName', uName);
-                localStorage.setItem('groupCode', group);
+
+                const wasEditing = isEditingProfile;
+                isEditingProfile = false;
+
+                if (!currentProfile.current_group_code) {
+                    openGroupSetupView({ mode: 'join', allowCancel: false });
+                    return;
+                }
 
                 updateGroupUI(currentProfile);
-                connectRouletteListener(group, uName);
-                liveRunController.connect(group);
-                syncCheckInStatus();
-                invalidateTabCache();
-                homeDataController.load();
-                lastTabLoadAt.home = Date.now();
-                showView(viewHome);
-                showToast('Perfil guardado.', 2500, 'volt');
+                if (wasEditing) {
+                    showView(viewHome);
+                    showToast('Perfil guardado.', 2400, 'volt');
+                } else {
+                    await activateGroupSession(currentProfile);
+                }
             } catch (err) {
                 console.error('Erro ao guardar perfil:', err);
-                showToast(
-                    err.message || 'Erro ao guardar o perfil. Verifica a consola para mais detalhes.',
-                    4000,
-                    'error'
-                );
+                showToast(err?.message || 'Não foi possível guardar o perfil.', 3500, 'error');
             } finally {
                 if (saveProfileBtn) {
                     saveProfileBtn.textContent = isEditingProfile
-                        ? 'Guardar Alterações'
-                        : 'Guardar e Entrar';
+                        ? 'Guardar alterações'
+                        : 'Continuar';
                     saveProfileBtn.disabled = false;
+                }
+            }
+        });
+    }
+
+    // --- GROUP SETUP (JOIN OR CREATE GROUP) ---
+    const groupModeJoinBtn = document.getElementById('groupModeJoinBtn');
+    const groupModeCreateBtn = document.getElementById('groupModeCreateBtn');
+    const joinGroupForm = document.getElementById('joinGroupForm');
+    const joinGroupCodeInput = document.getElementById('joinGroupCodeInput');
+    const joinGroupSubmitBtn = document.getElementById('joinGroupSubmitBtn');
+    const createGroupForm = document.getElementById('createGroupForm');
+    const createGroupNameInput = document.getElementById('createGroupNameInput');
+    const createGroupCodeInput = document.getElementById('createGroupCodeInput');
+    const createGroupSubmitBtn = document.getElementById('createGroupSubmitBtn');
+
+    if (groupModeJoinBtn) {
+        groupModeJoinBtn.addEventListener('click', () => setGroupSetupMode('join'));
+    }
+    if (groupModeCreateBtn) {
+        groupModeCreateBtn.addEventListener('click', () => setGroupSetupMode('create'));
+    }
+
+    document.querySelectorAll('.group-setup-cancel-btn').forEach((btn) => {
+        btn.addEventListener('click', () => showView(viewHome));
+    });
+    document.querySelectorAll('.group-setup-logout-btn').forEach((btn) => {
+        btn.addEventListener('click', handleLogout);
+    });
+
+    if (joinGroupForm) {
+        joinGroupForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!supabase || !currentUser) return;
+            const code = sanitizeGroupCode(joinGroupCodeInput?.value);
+            if (!code) {
+                showToast('Indica o código do grupo.', 2600, 'error');
+                return;
+            }
+
+            if (joinGroupSubmitBtn) {
+                joinGroupSubmitBtn.disabled = true;
+                joinGroupSubmitBtn.textContent = 'A entrar...';
+            }
+
+            try {
+                const { data, error } = await withTimeout(
+                    supabase.rpc('join_group', { p_code: code }),
+                    REQUEST_TIMEOUT_MS,
+                    'Timeout ao entrar no grupo.'
+                );
+                if (error) throw error;
+
+                const nextProfile = {
+                    ...(currentProfile || {}),
+                    current_group_code: data?.code || code,
+                    role: data?.my_role || 'member'
+                };
+                await activateGroupSession(nextProfile, data);
+                showToast(`Entraste em ${data?.name || code}.`, 2600, 'volt');
+            } catch (err) {
+                console.error('Erro ao entrar no grupo:', err);
+                showToast(err?.message || 'Grupo não encontrado.', 3200, 'error');
+            } finally {
+                if (joinGroupSubmitBtn) {
+                    joinGroupSubmitBtn.disabled = false;
+                    joinGroupSubmitBtn.textContent = 'Entrar no grupo';
+                }
+            }
+        });
+    }
+
+    if (createGroupForm) {
+        createGroupForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!supabase || !currentUser) return;
+            const groupName = String(createGroupNameInput?.value || '').trim();
+            const customCode = sanitizeGroupCode(createGroupCodeInput?.value);
+
+            if (groupName.length < 2) {
+                showToast('O nome do grupo deve ter pelo menos 2 caracteres.', 2800, 'error');
+                return;
+            }
+            if (customCode && customCode.length < 3) {
+                showToast('Se escolheres código, usa pelo menos 3 caracteres.', 2800, 'error');
+                return;
+            }
+
+            if (createGroupSubmitBtn) {
+                createGroupSubmitBtn.disabled = true;
+                createGroupSubmitBtn.textContent = 'A criar...';
+            }
+
+            try {
+                const { data, error } = await withTimeout(
+                    supabase.rpc('create_group', {
+                        p_name: groupName,
+                        p_code: customCode || null
+                    }),
+                    REQUEST_TIMEOUT_MS,
+                    'Timeout ao criar grupo.'
+                );
+                if (error) throw error;
+
+                if (createGroupNameInput) createGroupNameInput.value = '';
+                if (createGroupCodeInput) createGroupCodeInput.value = '';
+
+                const nextProfile = {
+                    ...(currentProfile || {}),
+                    current_group_code: data?.code || customCode,
+                    role: 'owner'
+                };
+                await activateGroupSession(nextProfile, data);
+                showToast(`Grupo criado · ${data?.code || ''}`, 2800, 'volt');
+            } catch (err) {
+                console.error('Erro ao criar grupo:', err);
+                showToast(err?.message || 'Não foi possível criar o grupo.', 3200, 'error');
+            } finally {
+                if (createGroupSubmitBtn) {
+                    createGroupSubmitBtn.disabled = false;
+                    createGroupSubmitBtn.textContent = 'Criar grupo';
                 }
             }
         });
@@ -1236,10 +1505,16 @@ function initApp() {
         { passive: true }
     );
 
-    // --- ADMIN EVENT LOGIC (PAINEL DO CAPITÃO) ---
+    // --- ADMIN EVENT LOGIC (GESTÃO DO GRUPO) ---
     const adminBackBtn = document.getElementById('adminBackBtn');
     const logoutBtn = document.getElementById('logoutBtn');
     const adminStartBtn = document.getElementById('adminStartBtn');
+    const adminGroupNameForm = document.getElementById('adminGroupNameForm');
+    const adminGroupNameInput = document.getElementById('adminGroupNameInput');
+    const adminSaveGroupNameBtn = document.getElementById('adminSaveGroupNameBtn');
+    const adminMembersCount = document.getElementById('adminMembersCount');
+    const adminMembersHint = document.getElementById('adminMembersHint');
+    const adminMembersList = document.getElementById('adminMembersList');
 
     const adminOverviewNumber = viewAdmin?.querySelector('.admin-card-number');
     const paceItems = viewAdmin?.querySelectorAll('.admin-pace-item') || [];
@@ -1248,6 +1523,175 @@ function initApp() {
     const fillMedio = viewAdmin?.querySelector('.fill-medio');
     const fillSocial = viewAdmin?.querySelector('.fill-social');
     const fillCaminhada = viewAdmin?.querySelector('.fill-caminhada');
+
+    function renderAdminMembers(members) {
+        if (!adminMembersList) return;
+        const list = Array.isArray(members) ? members : [];
+        if (adminMembersCount) adminMembersCount.textContent = String(list.length);
+
+        const isOwner = isGroupOwnerRole(getEffectiveRole());
+        if (adminMembersHint) {
+            adminMembersHint.textContent = isOwner
+                ? 'Como criador, podes dar acesso de admin a outros corredores ou removê-los do grupo.'
+                : 'Apenas o criador do grupo pode dar ou retirar acesso de admin.';
+        }
+
+        adminMembersList.innerHTML = '';
+        if (list.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'admin-sched-empty';
+            empty.textContent = 'Sem outros corredores no grupo.';
+            adminMembersList.appendChild(empty);
+            return;
+        }
+
+        list.forEach((m) => {
+            const row = document.createElement('div');
+            row.className = 'admin-member-row';
+
+            const left = document.createElement('div');
+            left.className = 'admin-member-left';
+
+            const avatar = document.createElement('div');
+            avatar.className = 'admin-member-avatar';
+            const cfg = getSavedAvatarConfig({ avatar_config: m.avatar_config, avatar_url: m.avatar_url });
+            renderAvatarInto(avatar, cfg, m.full_name || 'Atleta');
+
+            const info = document.createElement('div');
+            info.className = 'admin-member-info';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'admin-member-name';
+            nameEl.textContent = m.id === currentUser?.id ? `${m.full_name} (Tu)` : m.full_name || 'Atleta';
+
+            const paceStr = formatPaceFromSeconds(m.pace_avg);
+            const subEl = document.createElement('div');
+            subEl.className = 'admin-member-sub';
+            subEl.textContent = [getRoleLabel(m.role), paceStr ? `${paceStr}/km` : '']
+                .filter(Boolean)
+                .join(' · ');
+
+            info.append(nameEl, subEl);
+            left.append(avatar, info);
+
+            const actions = document.createElement('div');
+            actions.className = 'admin-member-actions';
+
+            const memberIsOwner = isGroupOwnerRole(m.role);
+            const isSelf = m.id === currentUser?.id;
+
+            if (isOwner && !memberIsOwner && !isSelf) {
+                const isMemberAdmin = m.role === 'admin';
+                const roleBtn = document.createElement('button');
+                roleBtn.type = 'button';
+                roleBtn.className = `admin-role-btn${isMemberAdmin ? ' is-admin' : ''}`;
+                roleBtn.textContent = isMemberAdmin ? 'Tirar admin' : 'Dar admin';
+                roleBtn.addEventListener('click', async () => {
+                    roleBtn.disabled = true;
+                    const nextRole = isMemberAdmin ? 'member' : 'admin';
+                    try {
+                        const { error } = await supabase.rpc('set_member_role', {
+                            p_target_user_id: m.id,
+                            p_new_role: nextRole
+                        });
+                        if (error) throw error;
+                        showToast(
+                            nextRole === 'admin'
+                                ? `${m.full_name} agora é admin.`
+                                : `${m.full_name} passou a corredor.`,
+                            2400,
+                            'volt'
+                        );
+                        invalidateTabCache('group');
+                        loadAdminMembers();
+                    } catch (err) {
+                        console.error('Erro ao alterar papel do corredor:', err);
+                        showToast(err?.message || 'Não foi possível atualizar permissões.', 2800, 'error');
+                        roleBtn.disabled = false;
+                    }
+                });
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'admin-remove-btn';
+                removeBtn.setAttribute('aria-label', `Remover ${m.full_name}`);
+                removeBtn.textContent = '✕';
+                removeBtn.addEventListener('click', async () => {
+                    const ok = window.confirm(`Remover ${m.full_name} do grupo?`);
+                    if (!ok) return;
+                    removeBtn.disabled = true;
+                    try {
+                        const { error } = await supabase.rpc('remove_group_member', {
+                            p_target_user_id: m.id
+                        });
+                        if (error) throw error;
+                        showToast(`${m.full_name} removido do grupo.`, 2400, 'light');
+                        invalidateTabCache('home', 'group');
+                        loadAdminMembers();
+                        loadAdminStats();
+                    } catch (err) {
+                        console.error('Erro ao remover corredor:', err);
+                        showToast(err?.message || 'Não foi possível remover o corredor.', 2800, 'error');
+                        removeBtn.disabled = false;
+                    }
+                });
+
+                actions.append(roleBtn, removeBtn);
+            } else {
+                const rolePill = document.createElement('span');
+                rolePill.className = 'group-item-tag';
+                rolePill.textContent = getRoleLabel(m.role);
+                actions.appendChild(rolePill);
+            }
+
+            row.append(left, actions);
+            adminMembersList.appendChild(row);
+        });
+    }
+
+    async function loadAdminMembers() {
+        if (!supabase || !adminMembersList) return;
+        try {
+            const { data, error } = await supabase.rpc('get_group_members');
+            if (!error && Array.isArray(data)) {
+                renderAdminMembers(data);
+            }
+        } catch (err) {
+            console.warn('Erro ao carregar corredores na gestão:', err);
+        }
+    }
+
+    if (adminGroupNameForm) {
+        adminGroupNameForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!supabase) return;
+            const nextName = String(adminGroupNameInput?.value || '').trim();
+            if (nextName.length < 2) {
+                showToast('O nome do grupo deve ter pelo menos 2 caracteres.', 2600, 'error');
+                return;
+            }
+            if (adminSaveGroupNameBtn) {
+                adminSaveGroupNameBtn.disabled = true;
+                adminSaveGroupNameBtn.textContent = '...';
+            }
+            try {
+                const { data, error } = await supabase.rpc('update_group_name', { p_name: nextName });
+                if (error) throw error;
+                if (data) currentGroupInfo = data;
+                updateGroupUI(currentProfile);
+                invalidateTabCache('home', 'group');
+                showToast('Nome do grupo atualizado.', 2200, 'volt');
+            } catch (err) {
+                console.error('Erro ao atualizar nome do grupo:', err);
+                showToast(err?.message || 'Não foi possível guardar o nome.', 2800, 'error');
+            } finally {
+                if (adminSaveGroupNameBtn) {
+                    adminSaveGroupNameBtn.disabled = false;
+                    adminSaveGroupNameBtn.textContent = 'Guardar';
+                }
+            }
+        });
+    }
 
     function renderAdminStats(rows) {
         const list = rows || [];
@@ -1319,8 +1763,14 @@ function initApp() {
 
     if (adminTriggerBtn && viewAdmin) {
         adminTriggerBtn.addEventListener('click', () => {
+            if (!isGroupAdminRole(getEffectiveRole())) {
+                showToast('Apenas o criador ou admins podem gerir o grupo.', 2600, 'error');
+                return;
+            }
+            updateGroupUI(currentProfile);
             showView(viewAdmin);
             loadAdminStats();
+            loadAdminMembers();
             homeDataController.load();
         });
     }

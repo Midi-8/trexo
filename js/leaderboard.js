@@ -1,5 +1,6 @@
 // Group Leaderboard & Unlockable Athletic Badges Controller
 
+import { isGroupAdminRole } from './groups.js';
 import { getCompletedRunsCount } from './run.js';
 
 const PHOTO_COUNT_KEY = 'treximo_photos_taken_count';
@@ -37,6 +38,7 @@ export function createLeaderboardController({
     getActiveGroupCode,
     getActiveUserName,
     getCurrentProfile,
+    getEffectiveRole,
     getCurrentTraining,
     onBack
 }) {
@@ -87,9 +89,11 @@ export function createLeaderboardController({
             },
             {
                 id: 'captain',
-                title: 'Capitão',
-                desc: 'Líder do grupo',
-                unlocked: profile?.role === 'captain'
+                title: 'Gestor',
+                desc: 'Criador ou admin',
+                unlocked: isGroupAdminRole(
+                    typeof getEffectiveRole === 'function' ? getEffectiveRole() : profile?.role
+                )
             },
             {
                 id: 'torch',

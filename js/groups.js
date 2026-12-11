@@ -1,8 +1,22 @@
-// Group Invite Links & Group Code Management
+// Group Invite Links, Group Codes & Role Helpers
 
 import { showToast } from './ui.js';
 
 const INVITE_STORAGE_KEY = 'treximo_pending_group_code';
+
+export function isGroupOwnerRole(role) {
+    return role === 'owner' || role === 'captain';
+}
+
+export function isGroupAdminRole(role) {
+    return role === 'owner' || role === 'admin' || role === 'captain';
+}
+
+export function getRoleLabel(role) {
+    if (isGroupOwnerRole(role)) return 'Criador';
+    if (role === 'admin') return 'Admin';
+    return 'Corredor';
+}
 
 export function sanitizeGroupCode(raw) {
     return String(raw || '')

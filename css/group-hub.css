@@ -441,6 +441,14 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    overflow: hidden;
+}
+
+.group-item-avatar .avatar-initials {
+    font-family: var(--font-ui);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #FFFFFF;
 }
 
 .group-item-title {
@@ -790,4 +798,26 @@
 
 .group-pass-torch-btn:active {
     transform: scale(0.94);
+}
+
+.group-membership-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.group-leave-btn {
+    border: 1px solid rgba(220, 38, 38, 0.28);
+    background: rgba(220, 38, 38, 0.06);
+    color: var(--danger);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-family: var(--font-ui);
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
 }

@@ -28,7 +28,8 @@ function getInitials(name) {
 export function createHomeDataController({
     supabase,
     getCurrentUser,
-    getActiveGroupCode
+    getActiveGroupCode,
+    isCurrentUserAdmin
 }) {
     const homeHeroTitle = document.getElementById('homeHeroTitle');
     const homeHeroSubtitle = document.getElementById('homeHeroSubtitle');
@@ -95,10 +96,13 @@ export function createHomeDataController({
 
         if (homeHeroTitle) homeHeroTitle.textContent = displayTitle;
         if (homeHeroSubtitle) {
+            const isAdmin = typeof isCurrentUserAdmin === 'function' ? isCurrentUserAdmin() : false;
             homeHeroSubtitle.textContent =
                 subtitleParts.length > 0
                     ? subtitleParts.join(' · ')
-                    : 'Sem treino marcado de momento';
+                    : isAdmin
+                      ? 'Agenda o próximo treino na gestão do grupo'
+                      : 'Sem treino marcado de momento';
         }
         if (homeMonthlyKm) {
             homeMonthlyKm.textContent = `${km.toLocaleString('pt-PT', { maximumFractionDigits: 1 })} KM`;

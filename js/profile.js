@@ -1,6 +1,7 @@
 // Athlete Profile Hub: Vector Avatars, Personal Records, Splits Calculator, Shoes, 7-Day Chart, Run History & GPX/ICS Export
 
 import { formatPaceFromSeconds } from './supabase.js';
+import { getRoleLabel } from './groups.js';
 import { exportRunToGpx, formatDuration, getRunHistory, renderRouteSvg } from './run.js';
 import { showToast } from './ui.js';
 
@@ -299,15 +300,21 @@ export function createProfileHubController({
     supabase,
     getCurrentUser,
     getCurrentProfile,
+    getGroupInfo,
+    getEffectiveRole,
     getActiveGroupCode,
     getActiveUserName,
     onBack,
     onEditDetails,
+    onSwitchGroup,
+    onLogout,
     onOpenRunStory,
     onAvatarChanged
 }) {
     const backBtn = document.getElementById('profileHubBackBtn');
     const editDetailsBtn = document.getElementById('profileEditDetailsBtn');
+    const switchGroupBtn = document.getElementById('profileSwitchGroupBtn');
+    const hubLogoutBtn = document.getElementById('profileHubLogoutBtn');
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const heroAvatarEl = document.getElementById('profileHubAvatar');
     const avatarPhotoBadgeBtn = document.getElementById('avatarPhotoBadgeBtn');
@@ -347,6 +354,12 @@ export function createProfileHubController({
 
     if (backBtn) backBtn.addEventListener('click', onBack);
     if (editDetailsBtn) editDetailsBtn.addEventListener('click', onEditDetails);
+    if (switchGroupBtn && typeof onSwitchGroup === 'function') {
+        switchGroupBtn.addEventListener('click', onSwitchGroup);
+    }
+    if (hubLogoutBtn && typeof onLogout === 'function') {
+        hubLogoutBtn.addEventListener('click', onLogout);
+    }
 
     function syncThemeBtn() {
         if (!themeToggleBtn) return;
@@ -820,9 +833,11 @@ export function createProfileHubController({
 
         if (nameEl) nameEl.textContent = uName;
         if (metaEl) {
-            const level = profile?.athlete_level || 'Atleta';
+            const groupInfo = typeof getGroupInfo === 'function' ? getGroupInfo() : null;
+            const role = typeof getEffectiveRole === 'function' ? getEffectiveRole() : profile?.role;
+            const groupLabel = groupInfo?.name || (gCode && gCode !== 'NO_GROUP' ? `Grupo ${gCode}` : 'Sem grupo');
             const pace = formatPaceFromSeconds(profile?.pace_avg) || '--:--';
-            metaEl.textContent = `${level} · Grupo ${gCode} · Pace ${pace}/km`;
+            metaEl.textContent = `${getRoleLabel(role)} · ${groupLabel} · ${pace}/km`;
         }
 
         const prs = getSavedPRs(profile);

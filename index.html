@@ -185,22 +185,68 @@
                             </select>
                         </label>
                     </div>
-
-                    <label class="field-group">
-                        <span class="field-label">CÓDIGO DO GRUPO</span>
-                        <div class="group-input-row">
-                            <input type="text" id="profileGroup" class="onboarding-input" placeholder="TRX01"
-                                autocomplete="off" autocapitalize="characters" required>
-                            <button type="button" id="generateGroupBtn" class="generate-group-btn"
-                                title="Criar novo código de grupo">+ Novo</button>
-                        </div>
-                    </label>
                 </div>
 
                 <div class="onboarding-bottom-actions">
-                    <button type="submit" id="saveProfileBtn" class="onboarding-btn">Guardar e Entrar</button>
+                    <button type="submit" id="saveProfileBtn" class="onboarding-btn">Continuar</button>
                     <button type="button" id="profileCancelBtn" class="outline-btn hidden">Cancelar</button>
                     <button type="button" id="profileLogoutBtn" class="text-link">Trocar de conta</button>
+                </div>
+            </form>
+        </main>
+    </section>
+
+    <!-- VIEW: GROUP SETUP (JOIN OR CREATE GROUP) -->
+    <section id="view-group-setup" class="spa-view has-aurora hidden">
+        <main class="onboarding-content">
+            <div class="onboarding-header">
+                <div id="groupSetupInviteBanner" class="invite-banner hidden"></div>
+                <span class="overline-label">GRUPO</span>
+                <h1 id="groupSetupTitle" class="onboarding-title">ENTRA OU CRIA UM GRUPO</h1>
+                <p id="groupSetupSubtitle" class="onboarding-subtitle">Junta-te a um grupo com código ou cria o teu para gerir treinos e corredores.</p>
+            </div>
+
+            <div class="group-setup-tabs" role="tablist" aria-label="Modo de grupo">
+                <button type="button" id="groupModeJoinBtn" class="group-setup-tab-btn is-active" role="tab" aria-selected="true">Entrar num grupo</button>
+                <button type="button" id="groupModeCreateBtn" class="group-setup-tab-btn" role="tab" aria-selected="false">Criar grupo</button>
+            </div>
+
+            <form id="joinGroupForm" class="onboarding-form" novalidate>
+                <div class="onboarding-inputs-group">
+                    <label class="field-group">
+                        <span class="field-label">CÓDIGO DO GRUPO</span>
+                        <input type="text" id="joinGroupCodeInput" class="onboarding-input" placeholder="Ex: TRX8K2"
+                            autocomplete="off" autocapitalize="characters" maxlength="16" required>
+                    </label>
+                    <p class="group-setup-note">Pede o código ao criador ou a um colega do grupo. Vais entrar como corredor.</p>
+                </div>
+
+                <div class="onboarding-bottom-actions">
+                    <button type="submit" id="joinGroupSubmitBtn" class="onboarding-btn">Entrar no grupo</button>
+                    <button type="button" class="outline-btn group-setup-cancel-btn hidden">Voltar</button>
+                    <button type="button" class="text-link group-setup-logout-btn">Trocar de conta</button>
+                </div>
+            </form>
+
+            <form id="createGroupForm" class="onboarding-form hidden" novalidate>
+                <div class="onboarding-inputs-group">
+                    <label class="field-group">
+                        <span class="field-label">NOME DO GRUPO</span>
+                        <input type="text" id="createGroupNameInput" class="onboarding-input" placeholder="Ex: Lisboa Run Club"
+                            autocomplete="off" maxlength="48" required>
+                    </label>
+                    <label class="field-group">
+                        <span class="field-label">CÓDIGO (OPCIONAL)</span>
+                        <input type="text" id="createGroupCodeInput" class="onboarding-input" placeholder="Gerado automaticamente"
+                            autocomplete="off" autocapitalize="characters" maxlength="16">
+                    </label>
+                    <p class="group-setup-note">Ficas como criador e podes dar acesso de admin a outros corredores para agendar treinos.</p>
+                </div>
+
+                <div class="onboarding-bottom-actions">
+                    <button type="submit" id="createGroupSubmitBtn" class="onboarding-btn">Criar grupo</button>
+                    <button type="button" class="outline-btn group-setup-cancel-btn hidden">Voltar</button>
+                    <button type="button" class="text-link group-setup-logout-btn">Trocar de conta</button>
                 </div>
             </form>
         </main>
@@ -621,6 +667,10 @@
                     <button type="button" id="groupDetailsInviteAction" class="section-link-btn">+ Convidar</button>
                 </div>
                 <div id="groupMembersList" class="group-list-stack"></div>
+                <div class="group-membership-actions">
+                    <button type="button" id="groupSwitchBtn" class="invite-pill-btn">Trocar ou criar grupo</button>
+                    <button type="button" id="groupLeaveBtn" class="group-leave-btn">Sair do grupo</button>
+                </div>
             </section>
         </div>
 
@@ -756,7 +806,9 @@
                 <p id="profileHubMeta" class="profile-hub-meta"></p>
 
                 <div class="profile-hero-actions">
-                    <button type="button" id="profileEditDetailsBtn" class="invite-pill-btn">Editar dados / Grupo</button>
+                    <button type="button" id="profileEditDetailsBtn" class="invite-pill-btn">Editar dados</button>
+                    <button type="button" id="profileSwitchGroupBtn" class="invite-pill-btn">Trocar grupo</button>
+                    <button type="button" id="profileHubLogoutBtn" class="invite-pill-btn">Sair</button>
                 </div>
 
                 <div class="avatar-picker-block">
@@ -851,7 +903,7 @@
                     <polyline points="15 18 9 12 15 6" />
                 </svg>
             </button>
-            <div class="admin-header-title">PAINEL DO CAPITÃO</div>
+            <div class="admin-header-title">GESTÃO DO GRUPO</div>
             <button type="button" id="logoutBtn" class="admin-logout-btn" aria-label="Terminar sessão">Sair</button>
         </header>
 
@@ -859,6 +911,7 @@
             <div class="admin-overview-card">
                 <div class="admin-overview-badges">
                     <div id="adminGroupBadge" class="group-badge hidden"></div>
+                    <span id="adminRoleBadge" class="admin-role-pill">Admin</span>
                     <button type="button" id="adminInviteBtn" class="invite-pill-btn">
                         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -872,6 +925,10 @@
                 <div id="adminCardTitle" class="admin-card-title">SEM TREINO AGENDADO</div>
                 <div class="admin-card-number">0</div>
                 <div class="admin-card-subtitle">ATLETAS CONFIRMADOS</div>
+                <form id="adminGroupNameForm" class="admin-group-name-row" novalidate>
+                    <input type="text" id="adminGroupNameInput" class="admin-input" placeholder="Nome do grupo" maxlength="48" required>
+                    <button type="submit" id="adminSaveGroupNameBtn" class="admin-name-save-btn">Guardar</button>
+                </form>
             </div>
 
             <div class="admin-pace-section">
@@ -963,6 +1020,15 @@
                     <input type="text" id="schedLocInput" class="admin-input" placeholder="Local do treino" required>
                     <button type="submit" class="admin-secondary-btn">+ Adicionar ao Calendário</button>
                 </form>
+            </div>
+
+            <div id="adminMembersCard" class="admin-training-card">
+                <div class="section-header-row">
+                    <div class="admin-section-title">CORREDORES E PERMISSÕES</div>
+                    <span id="adminMembersCount" class="group-count-badge">0</span>
+                </div>
+                <p id="adminMembersHint" class="admin-members-hint">Como criador, podes dar acesso de admin a outros corredores ou removê-los do grupo.</p>
+                <div id="adminMembersList" class="admin-members-list"></div>
             </div>
         </main>
 

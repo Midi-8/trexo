@@ -2,7 +2,8 @@
    ONBOARDING & PROFILE FLOW (NRC)
    ================================ */
 #view-onboarding,
-#view-complete-profile {
+#view-complete-profile,
+#view-group-setup {
     background-color: var(--bg-primary);
     padding: calc(clamp(16px, 3dvh, 28px) + var(--safe-top)) clamp(18px, 5vw, 24px) calc(clamp(16px, 2.8dvh, 24px) + var(--safe-bottom));
     overflow: hidden;
@@ -269,4 +270,40 @@ select.onboarding-input option {
 
 .outline-btn:active {
     transform: scale(0.98);
+}
+
+/* Group Setup Switcher */
+.group-setup-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 14px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+}
+
+.group-setup-tab-btn {
+    height: 38px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s var(--ease-brand), color 0.2s var(--ease-brand);
+}
+
+.group-setup-tab-btn.is-active {
+    background: var(--brand-cta-gradient);
+    color: #FFFFFF;
+}
+
+.group-setup-note {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    padding: 2px 2px 0;
 }

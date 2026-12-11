@@ -1,6 +1,8 @@
 // Group Hub Controller: Live Realtime Group Chat + Polls + Weather + Group Details
 
 import { formatPaceFromSeconds, REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
+import { getRoleLabel, isGroupAdminRole, isGroupOwnerRole } from './groups.js';
+import { getSavedAvatarConfig, renderAvatarInto } from './profile.js';
 import { showToast } from './ui.js';
 import { fetchTrainingWeather } from './weather.js';
 
@@ -39,11 +41,15 @@ export function createGroupHubController({
     supabase,
     getCurrentUser,
     getCurrentProfile,
+    getGroupInfo,
+    getEffectiveRole,
     getActiveGroupCode,
     getActiveUserName,
     getCurrentTraining,
     onInvite,
     onExportIcs,
+    onSwitchGroup,
+    onLeaveGroup,
     onPassTorch,
     onSendCheer
 }) {
@@ -52,6 +58,8 @@ export function createGroupHubController({
     const inviteTopBtn = document.getElementById('groupHubInviteBtn');
     const inviteDetailsBtn = document.getElementById('groupDetailsInviteAction');
     const detailsIcsBtn = document.getElementById('groupDetailsIcsBtn');
+    const switchGroupBtn = document.getElementById('groupSwitchBtn');
+    const leaveGroupBtn = document.getElementById('groupLeaveBtn');
 
     // Sub-tabs
     const tabChatBtn = document.getElementById('groupTabChatBtn');
@@ -165,6 +173,12 @@ export function createGroupHubController({
     if (inviteTopBtn) inviteTopBtn.addEventListener('click', onInvite);
     if (inviteDetailsBtn) inviteDetailsBtn.addEventListener('click', onInvite);
     if (detailsIcsBtn) detailsIcsBtn.addEventListener('click', onExportIcs);
+    if (switchGroupBtn && typeof onSwitchGroup === 'function') {
+        switchGroupBtn.addEventListener('click', onSwitchGroup);
+    }
+    if (leaveGroupBtn && typeof onLeaveGroup === 'function') {
+        leaveGroupBtn.addEventListener('click', onLeaveGroup);
+    }
 
     function scrollMessagesToBottom() {
         if (!messagesListEl) return;
@@ -535,7 +549,9 @@ export function createGroupHubController({
         }
 
         const profile = typeof getCurrentProfile === 'function' ? getCurrentProfile() : null;
-        const isCaptain = profile?.role === 'captain';
+        const effectiveRole =
+            typeof getEffectiveRole === 'function' ? getEffectiveRole() : profile?.role || 'member';
+        const isAdmin = isGroupAdminRole(effectiveRole);
         const training = typeof getCurrentTraining === 'function' ? getCurrentTraining() : null;
         const torchHolder = training?.torch_holder_name || '';
 
@@ -548,7 +564,8 @@ export function createGroupHubController({
 
             const avatar = document.createElement('div');
             avatar.className = 'group-item-avatar';
-            avatar.textContent = getInitials(m.full_name);
+            const cfg = getSavedAvatarConfig({ avatar_config: m.avatar_config, avatar_url: m.avatar_url });
+            renderAvatarInto(avatar, cfg, m.full_name || 'Atleta');
 
             const textWrap = document.createElement('div');
             const title = document.createElement('div');
@@ -574,7 +591,7 @@ export function createGroupHubController({
                 torchTag.className = 'group-torch-tag';
                 torchTag.textContent = 'Destaque';
                 actions.appendChild(torchTag);
-            } else if (isCaptain && typeof onPassTorch === 'function' && m.full_name) {
+            } else if (isAdmin && typeof onPassTorch === 'function' && m.full_name) {
                 const passBtn = document.createElement('button');
                 passBtn.type = 'button';
                 passBtn.className = 'group-pass-torch-btn';
@@ -587,11 +604,11 @@ export function createGroupHubController({
                 actions.appendChild(passBtn);
             }
 
-            if (m.role === 'captain') {
-                const capTag = document.createElement('span');
-                capTag.className = 'group-item-tag';
-                capTag.textContent = 'Capitão';
-                actions.appendChild(capTag);
+            if (isGroupOwnerRole(m.role) || m.role === 'admin') {
+                const roleTag = document.createElement('span');
+                roleTag.className = 'group-item-tag';
+                roleTag.textContent = getRoleLabel(m.role);
+                actions.appendChild(roleTag);
             }
 
             if (actions.childElementCount > 0) {
@@ -865,7 +882,14 @@ export function createGroupHubController({
 
     async function load() {
         const gCode = getActiveGroupCode();
-        if (codeBadgeEl) codeBadgeEl.textContent = gCode && gCode !== 'NO_GROUP' ? `GRUPO ${gCode}` : 'SEM GRUPO';
+        const groupInfo = typeof getGroupInfo === 'function' ? getGroupInfo() : null;
+        if (codeBadgeEl) {
+            if (groupInfo?.name && gCode && gCode !== 'NO_GROUP') {
+                codeBadgeEl.textContent = `${groupInfo.name} · ${gCode}`;
+            } else {
+                codeBadgeEl.textContent = gCode && gCode !== 'NO_GROUP' ? `GRUPO ${gCode}` : 'SEM GRUPO';
+            }
+        }
         renderTrainingBanner();
 
         if (!supabase || !gCode || gCode === 'NO_GROUP') {
