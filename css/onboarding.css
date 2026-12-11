@@ -94,6 +94,57 @@ select.onboarding-input option {
     gap: 16px;
 }
 
+.invite-banner {
+    background-color: rgba(202, 255, 51, 0.12);
+    border: 1px solid rgba(202, 255, 51, 0.35);
+    color: var(--accent-volt);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+}
+
+.group-input-row {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+}
+
+.group-input-row .onboarding-input {
+    flex: 1;
+}
+
+.generate-group-btn {
+    background-color: #1A1A1A;
+    color: var(--accent-volt);
+    border: 1px solid rgba(202, 255, 51, 0.4);
+    border-radius: 12px;
+    padding: 0 14px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.15s;
+}
+
+.generate-group-btn:active {
+    transform: scale(0.96);
+    background-color: rgba(202, 255, 51, 0.15);
+}
+
+.demo-link {
+    color: var(--accent-volt);
+    opacity: 0.85;
+}
+
+.demo-link:hover {
+    opacity: 1;
+}
+
 .onboarding-btn {
     width: 100%;
     background-color: var(--accent-volt);

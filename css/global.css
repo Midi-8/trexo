@@ -140,6 +140,33 @@ body {
     transform: scale(0.96);
 }
 
+.invite-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background-color: #1A1A1A;
+    color: var(--text-main);
+    border: 1px solid #333333;
+    border-radius: 99px;
+    padding: 4px 12px;
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    margin-bottom: 10px;
+    transition: border-color 0.2s, background-color 0.2s, transform 0.15s;
+}
+
+.invite-pill-btn:hover {
+    border-color: var(--accent-volt);
+    background-color: #222222;
+}
+
+.invite-pill-btn:active {
+    transform: scale(0.96);
+}
+
 /* Shared Navigation Tabs */
 .nav-tabs-group {
     display: flex;

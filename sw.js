@@ -1,4 +1,4 @@
-const CACHE_NAME = 'treximo-shell-v1';
+const CACHE_NAME = 'treximo-shell-v2';
 const APP_SHELL = [
     './',
     './index.html',
@@ -13,6 +13,9 @@ const APP_SHELL = [
     './css/admin.css',
     './js/supabase.js',
     './js/ui.js',
+    './js/groups.js',
+    './js/home.js',
+    './js/feed.js',
     './js/camera.js',
     './js/reveal.js',
     './js/app.js'

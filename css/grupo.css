@@ -61,6 +61,13 @@
     flex-grow: 1;
 }
 
+.home-group-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .home-hero {
     margin-top: 4px;
 }
@@ -90,10 +97,24 @@
     gap: 16px;
 }
 
+.home-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
 .home-card-label {
     font-size: 0.8rem;
     color: var(--text-secondary);
     font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.home-card-goal {
+    font-size: 0.7rem;
+    color: var(--accent-volt);
+    font-weight: 800;
     letter-spacing: 0.5px;
 }
 
@@ -145,6 +166,13 @@
     aspect-ratio: 1/1;
     border: 3px solid #222222;
     transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    font-weight: 900;
+    color: var(--text-main);
+    letter-spacing: -0.5px;
 }
 
 .home-streak-item.active .home-avatar {
@@ -153,6 +181,18 @@
     box-shadow: 0 0 20px rgba(202, 255, 51, 0.3);
     width: 80px;
     height: 80px;
+    font-size: 1.35rem;
+    color: var(--accent-volt);
+}
+
+.home-streak-name {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    max-width: 78px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .home-streak-info {

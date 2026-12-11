@@ -47,6 +47,7 @@
     <section id="view-onboarding" class="spa-view hidden">
         <main class="onboarding-content">
             <div class="onboarding-header">
+                <div id="inviteNoticeBanner" class="invite-banner hidden"></div>
                 <h1 class="onboarding-title">BEM-VINDO</h1>
                 <p class="onboarding-subtitle">ENTRA NA TUA CONTA PARA CONTINUAR.</p>
             </div>
@@ -68,6 +69,7 @@
                     </div>
 
                     <button type="button" id="loginGoogleBtn" class="outline-btn">Continuar com o Google</button>
+                    <button type="button" id="demoLoginBtn" class="text-link demo-link">Explorar em Modo Demo</button>
                 </div>
             </form>
         </main>
@@ -99,9 +101,13 @@
                         <option value="Avançado">Avançado</option>
                     </select>
 
-                    <input type="text" id="profileGroup" class="onboarding-input"
-                        placeholder="Código do Grupo (ex: TRX01)" autocomplete="off" autocapitalize="characters"
-                        required>
+                    <div class="group-input-row">
+                        <input type="text" id="profileGroup" class="onboarding-input"
+                            placeholder="Código do Grupo (ex: TRX01)" autocomplete="off" autocapitalize="characters"
+                            required>
+                        <button type="button" id="generateGroupBtn" class="generate-group-btn"
+                            title="Criar novo código de grupo">+ Novo</button>
+                    </div>
                 </div>
 
                 <div class="onboarding-bottom-actions">
@@ -128,41 +134,29 @@
 
         <main class="home-content-area">
             <section class="home-hero">
-                <button type="button" id="homeGroupBadge" class="group-badge group-badge-btn hidden"
-                    aria-label="Editar perfil e grupo"></button>
-                <h1 class="home-hero-title">TREINO DE TERÇA</h1>
-                <p class="home-hero-subtitle">19:30 &bull; Parque Eduardo VII</p>
+                <div class="home-group-bar">
+                    <button type="button" id="homeGroupBadge" class="group-badge group-badge-btn hidden"
+                        aria-label="Editar perfil e grupo"></button>
+                    <button type="button" id="inviteGroupBtn" class="invite-pill-btn hidden"
+                        aria-label="Convidar amigos para o grupo">Convidar 🔗</button>
+                </div>
+                <h1 id="homeHeroTitle" class="home-hero-title">TREINO DE TERÇA</h1>
+                <p id="homeHeroSubtitle" class="home-hero-subtitle">19:30 &bull; Parque Eduardo VII</p>
             </section>
 
             <section class="home-metric-card">
-                <h2 class="home-card-label">KM TOTAIS ESTE MÊS</h2>
-                <div class="home-massive-number">1,240 KM</div>
+                <div class="home-card-top">
+                    <h2 class="home-card-label">KM TOTAIS ESTE MÊS</h2>
+                    <span id="homeMonthlyGoal" class="home-card-goal">META: 1 500 KM</span>
+                </div>
+                <div id="homeMonthlyKm" class="home-massive-number">1 240 KM</div>
                 <div class="home-progress-bg">
-                    <div class="home-progress-fill"></div>
+                    <div id="homeProgressFill" class="home-progress-fill"></div>
                 </div>
             </section>
 
             <section class="home-streak-section">
-                <div class="home-avatar-row">
-                    <div class="home-streak-item">
-                        <div class="home-avatar"></div>
-                        <div class="home-streak-info">
-                            <span class="flame">🔥</span> <span class="streak-count">10</span>
-                        </div>
-                    </div>
-                    <div class="home-streak-item active">
-                        <div class="home-avatar"></div>
-                        <div class="home-streak-info">
-                            <span class="flame">🔥</span> <span class="streak-count">12</span>
-                        </div>
-                    </div>
-                    <div class="home-streak-item">
-                        <div class="home-avatar"></div>
-                        <div class="home-streak-info">
-                            <span class="flame">🔥</span> <span class="streak-count">8</span>
-                        </div>
-                    </div>
-                </div>
+                <div id="homeStreakRow" class="home-avatar-row"></div>
             </section>
         </main>
 
@@ -283,61 +277,7 @@
             </div>
         </header>
 
-        <div id="feedScroller" class="feed-scroller">
-            <article class="feed-post feed-bg-1">
-                <div class="feed-gradient"></div>
-
-                <div class="feed-club-info">
-                    <div class="feed-club-avatar"></div>
-                    <div class="feed-club-text">Monsanto Runners &bull; Há 2h</div>
-                </div>
-
-                <div class="feed-stamp">
-                    <div class="feed-stamp-text">10.2 KM | PACE: 4:50/KM</div>
-                </div>
-
-                <div class="feed-reactions">
-                    <button type="button" class="feed-action btn-like" aria-label="Gostar">
-                        <span class="feed-icon">🔥</span>
-                        <span class="feed-action-count">124</span>
-                    </button>
-                    <button type="button" class="feed-action btn-comment" aria-label="Comentários">
-                        <span class="feed-icon">💬</span>
-                        <span class="feed-action-count">12</span>
-                    </button>
-                    <button type="button" class="feed-action btn-share" aria-label="Partilhar">
-                        <span class="feed-icon feed-icon-share">🚀</span>
-                    </button>
-                </div>
-            </article>
-
-            <article class="feed-post feed-bg-2">
-                <div class="feed-gradient"></div>
-
-                <div class="feed-club-info">
-                    <div class="feed-club-avatar"></div>
-                    <div class="feed-club-text">Night Owls &bull; Há 5h</div>
-                </div>
-
-                <div class="feed-stamp">
-                    <div class="feed-stamp-text">5.0 KM | PACE: 5:15/KM</div>
-                </div>
-
-                <div class="feed-reactions">
-                    <button type="button" class="feed-action btn-like" aria-label="Gostar">
-                        <span class="feed-icon">🔥</span>
-                        <span class="feed-action-count">89</span>
-                    </button>
-                    <button type="button" class="feed-action btn-comment" aria-label="Comentários">
-                        <span class="feed-icon">💬</span>
-                        <span class="feed-action-count">4</span>
-                    </button>
-                    <button type="button" class="feed-action btn-share" aria-label="Partilhar">
-                        <span class="feed-icon feed-icon-share">🚀</span>
-                    </button>
-                </div>
-            </article>
-        </div>
+        <div id="feedScroller" class="feed-scroller"></div>
     </section>
 
     <!-- VIEW 5: ADMIN (PAINEL DO CAPITÃO) -->
@@ -350,8 +290,11 @@
 
         <main class="admin-content-area">
             <div class="admin-overview-card">
-                <div id="adminGroupBadge" class="group-badge hidden"></div>
-                <div class="admin-card-title">TREINO DE TERÇA</div>
+                <div class="admin-overview-badges">
+                    <div id="adminGroupBadge" class="group-badge hidden"></div>
+                    <button type="button" id="adminInviteBtn" class="invite-pill-btn">Convidar 🔗</button>
+                </div>
+                <div id="adminCardTitle" class="admin-card-title">TREINO DE TERÇA</div>
                 <div class="admin-card-number">0</div>
                 <div class="admin-card-subtitle">MEMBROS CONFIRMADOS</div>
             </div>
@@ -403,6 +346,23 @@
                     <div class="admin-pace-names" id="names-caminhada"></div>
                 </div>
             </div>
+
+            <form id="adminTrainingForm" class="admin-training-card" novalidate>
+                <div class="admin-section-title">EDITAR PRÓXIMO TREINO</div>
+                <input type="text" id="trainingTitleInput" class="admin-input" placeholder="Título (ex: TREINO DE QUINTA)"
+                    required>
+                <div class="admin-input-row">
+                    <input type="text" id="trainingTimeInput" class="admin-input" placeholder="Hora (19:30)" required>
+                    <input type="text" id="trainingLocationInput" class="admin-input" placeholder="Local" required>
+                </div>
+                <div class="admin-input-row">
+                    <input type="number" id="trainingMonthlyKmInput" class="admin-input" placeholder="KM mês" min="0"
+                        step="0.5" required>
+                    <input type="number" id="trainingGoalKmInput" class="admin-input" placeholder="Meta KM" min="1"
+                        step="10" required>
+                </div>
+                <button type="submit" id="saveTrainingBtn" class="admin-secondary-btn">GUARDAR TREINO</button>
+            </form>
         </main>
 
         <div class="admin-bottom-action">

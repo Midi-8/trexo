@@ -74,6 +74,14 @@
     text-align: center;
 }
 
+.admin-overview-badges {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .admin-card-title {
     font-size: 1.5rem;
     font-weight: 900;
@@ -177,6 +185,64 @@
     padding: 0 24px calc(24px + var(--safe-bottom));
     margin-top: auto;
     z-index: 10;
+}
+
+.admin-training-card {
+    background-color: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 20px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.admin-input-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.admin-input {
+    width: 100%;
+    background-color: #0D0D0D;
+    border: 1px solid #333333;
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.admin-input:focus {
+    border-color: var(--accent-volt);
+}
+
+.admin-secondary-btn {
+    width: 100%;
+    background-color: transparent;
+    color: var(--accent-volt);
+    border: 1.5px solid var(--accent-volt);
+    border-radius: 99px;
+    padding: 12px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.admin-secondary-btn:active {
+    background-color: var(--accent-volt);
+    color: #000000;
+}
+
+.admin-secondary-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .admin-massive-cta {

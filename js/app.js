@@ -12,14 +12,52 @@ import {
     showToast,
     triggerRouletteAlert
 } from './ui.js';
+import {
+    captureInviteGroupCode,
+    clearPendingInviteGroup,
+    generateGroupCode,
+    getPendingInviteGroup,
+    sanitizeGroupCode,
+    shareGroupInvite
+} from './groups.js';
+import { createHomeDataController } from './home.js';
+import { createFeedController } from './feed.js';
 import { createCameraController } from './camera.js';
 import { createRevealController } from './reveal.js';
 
 registerServiceWorker();
 
+const DEMO_PROFILE_KEY = 'treximo_demo_profile';
+const DEMO_CHECKINS_PREFIX = 'treximo_demo_checkins_';
+
+const DEFAULT_DEMO_CHECKINS = [
+    { name: 'Ana Silva', pace: 'Coelho (< 4:30/km)' },
+    { name: 'João M.', pace: 'Médio (5:00 - 6:00/km)' },
+    { name: 'Rui Costa', pace: 'Médio (5:00 - 6:00/km)' },
+    { name: 'Inês Ferreira', pace: 'Social (> 6:30/km)' }
+];
+
+function readDemoCheckins(groupCode) {
+    try {
+        const raw = localStorage.getItem(`${DEMO_CHECKINS_PREFIX}${groupCode}`);
+        if (raw) return JSON.parse(raw);
+    } catch {
+        // Ignore
+    }
+    return DEFAULT_DEMO_CHECKINS.map((c) => ({ ...c, group_code: groupCode }));
+}
+
+function writeDemoCheckins(groupCode, list) {
+    try {
+        localStorage.setItem(`${DEMO_CHECKINS_PREFIX}${groupCode}`, JSON.stringify(list));
+    } catch {
+        // Ignore
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const supabase = createSupabaseClient();
-    if (!supabase) return;
+    const invitedGroup = captureInviteGroupCode();
 
     // --- DOM REFERENCES ---
     const viewLoading = document.getElementById('view-loading');
@@ -46,8 +84,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const devTriggerBtn = document.getElementById('devTriggerAlarm');
     const homeGroupBadge = document.getElementById('homeGroupBadge');
+    const inviteGroupBtn = document.getElementById('inviteGroupBtn');
     const adminGroupBadge = document.getElementById('adminGroupBadge');
+    const adminInviteBtn = document.getElementById('adminInviteBtn');
     const adminTriggerBtn = document.getElementById('adminTriggerBtn');
+    const inviteNoticeBanner = document.getElementById('inviteNoticeBanner');
 
     // --- APP STATE ---
     let currentUser = null;
@@ -57,6 +98,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let authResolved = false;
     let isEditingProfile = false;
     let latestGroupPhotoUrl = '';
+    let demoMode = false;
+
+    const isDemoMode = () => demoMode;
 
     function getActiveUserName() {
         return (
@@ -71,17 +115,52 @@ document.addEventListener('DOMContentLoaded', () => {
         return currentProfile?.current_group_code || 'NO_GROUP';
     }
 
+    // Show invite banner if user arrived via ?group=CODE
+    if (invitedGroup && inviteNoticeBanner) {
+        inviteNoticeBanner.textContent = `Convidado para o grupo ${invitedGroup}`;
+        inviteNoticeBanner.classList.remove('hidden');
+    }
+
     // --- CONTROLLERS ---
     const revealController = createRevealController({
         onBack: () => showView(viewHome)
     });
 
+    const homeDataController = createHomeDataController({
+        supabase,
+        isDemoMode,
+        getCurrentUser: () => currentUser,
+        getActiveGroupCode,
+        getDemoCheckins: readDemoCheckins
+    });
+
+    const feedController = createFeedController({
+        supabase,
+        isDemoMode,
+        getCurrentUser: () => currentUser,
+        getActiveGroupCode,
+        getActiveUserName,
+        onOpenReveal: (data) => {
+            revealController.setData(data);
+            showView(viewReveal);
+        }
+    });
+
     const cameraController = createCameraController({
         supabase,
+        isDemoMode,
         getActiveGroupCode,
         getActiveUserName,
         onClose: () => showView(viewHome),
-        onUploadSuccess: (publicUrl) => openRewardView(publicUrl)
+        onUploadSuccess: async (publicUrl) => {
+            const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
+            await feedController.publishRoulettePost({
+                photoUrl: publicUrl,
+                distanceKm: 5.0,
+                paceLabel: `${paceFormatted}/KM`
+            });
+            openRewardView(publicUrl);
+        }
     });
 
     // --- VIEW ROUTING ---
@@ -116,17 +195,17 @@ document.addEventListener('DOMContentLoaded', () => {
             rewardImg.src = photoUrl;
         }
         cameraController.hideLoading();
-        injectGroupPostInFeed(photoUrl);
         showView(viewReward);
     }
 
     function openRevealWithPhoto(photoUrl) {
         const gCode = getActiveGroupCode();
         const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
+        const training = homeDataController.getCurrentTraining();
         revealController.setData({
             photoUrl: photoUrl || latestGroupPhotoUrl,
             tagText: `TRÉXIMO • ${gCode}`,
-            distanceText: 'TREINO FEITO',
+            distanceText: training?.title || 'TREINO FEITO',
             paceText: `PACE MÉDIO: ${paceFormatted}/KM`
         });
         showView(viewReveal);
@@ -144,6 +223,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        if (inviteGroupBtn) {
+            inviteGroupBtn.classList.toggle('hidden', !groupCode);
+        }
+
         if (adminGroupBadge) {
             if (groupCode) {
                 adminGroupBadge.textContent = `GRUPO ${groupCode}`;
@@ -153,27 +236,33 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        // Respeita role='captain' caso a migração SQL já tenha sido aplicada; caso contrário mantém visível
         if (adminTriggerBtn) {
             const hasExplicitRole = typeof profile?.role === 'string' && profile.role.length > 0;
-            const canAccessAdmin = !hasExplicitRole || profile.role === 'captain';
+            const canAccessAdmin = demoMode || !hasExplicitRole || profile.role === 'captain';
             adminTriggerBtn.classList.toggle('hidden', !canAccessAdmin);
         }
     }
 
     function prefillProfileForm(profile) {
-        if (!profile) return;
         const heightInput = document.getElementById('profileHeight');
         const weightInput = document.getElementById('profileWeight');
         const paceInput = document.getElementById('profilePace');
         const levelSelect = document.getElementById('profileLevel');
         const groupInput = document.getElementById('profileGroup');
 
-        if (heightInput && profile.height_cm) heightInput.value = profile.height_cm;
-        if (weightInput && profile.weight_kg) weightInput.value = profile.weight_kg;
-        if (paceInput && profile.pace_avg) paceInput.value = formatPaceFromSeconds(profile.pace_avg);
-        if (levelSelect && profile.athlete_level) levelSelect.value = profile.athlete_level;
-        if (groupInput && profile.current_group_code) groupInput.value = profile.current_group_code;
+        if (profile) {
+            if (heightInput && profile.height_cm) heightInput.value = profile.height_cm;
+            if (weightInput && profile.weight_kg) weightInput.value = profile.weight_kg;
+            if (paceInput && profile.pace_avg) paceInput.value = formatPaceFromSeconds(profile.pace_avg);
+            if (levelSelect && profile.athlete_level) levelSelect.value = profile.athlete_level;
+            if (groupInput && profile.current_group_code) groupInput.value = profile.current_group_code;
+        }
+
+        // Pre-fill group code automatically if user came via invite link ?group=CODE
+        const pendingInvite = getPendingInviteGroup();
+        if (groupInput && pendingInvite && !groupInput.value) {
+            groupInput.value = pendingInvite;
+        }
     }
 
     function openProfileView({ editMode = false } = {}) {
@@ -196,9 +285,55 @@ document.addEventListener('DOMContentLoaded', () => {
         showView(viewCompleteProfile);
     }
 
+    // --- DEMO MODE ENTRY ---
+    function enterDemoMode() {
+        demoMode = true;
+        authResolved = true;
+
+        const savedDemo = (() => {
+            try {
+                const raw = localStorage.getItem(DEMO_PROFILE_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch {
+                return null;
+            }
+        })();
+
+        const groupCode = getPendingInviteGroup() || savedDemo?.current_group_code || 'TRX01';
+        clearPendingInviteGroup();
+
+        currentUser = {
+            id: 'demo-user',
+            email: 'demo@treximo.app',
+            user_metadata: { full_name: 'Atleta Demo' }
+        };
+
+        currentProfile = savedDemo
+            ? { ...savedDemo, current_group_code: groupCode }
+            : {
+                  id: 'demo-user',
+                  full_name: 'Atleta Demo',
+                  avatar_url: '',
+                  username: 'atleta_demo',
+                  height_cm: 176,
+                  weight_kg: 71,
+                  pace_avg: 315,
+                  athlete_level: 'Intermédio',
+                  current_group_code: groupCode,
+                  role: 'captain'
+              };
+
+        updateGroupUI(currentProfile);
+        syncCheckInStatus();
+        homeDataController.load();
+        feedController.load();
+        showView(viewHome);
+        showToast(`Modo Demo ativo • Grupo ${groupCode}`, 3000, 'volt');
+    }
+
     // --- AUTH & PROFILE ROUTING ---
     async function checkUserProfile(userId) {
-        if (!userId) return null;
+        if (!supabase || !userId) return null;
         try {
             const { data, error } = await withTimeout(
                 supabase.from('profiles').select('*').eq('id', userId).single(),
@@ -238,6 +373,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const uName = getActiveUserName();
         if (!gCode || gCode === 'NO_GROUP') return;
 
+        if (demoMode) {
+            const demoList = readDemoCheckins(gCode);
+            if (demoList.some((c) => c.name === uName)) setCheckedInState();
+            return;
+        }
+
+        if (!supabase) return;
         try {
             const { data, error } = await supabase
                 .from('checkins')
@@ -254,27 +396,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function syncLatestGroupPhoto() {
-        const gCode = getActiveGroupCode();
-        if (!gCode || gCode === 'NO_GROUP') return;
-
-        try {
-            const { data, error } = await supabase
-                .from('roulette_spins')
-                .select('photo_url, chosen_name')
-                .eq('group_code', gCode)
-                .limit(1);
-
-            if (!error && Array.isArray(data) && data[0]?.photo_url) {
-                latestGroupPhotoUrl = data[0].photo_url;
-                injectGroupPostInFeed(data[0].photo_url, data[0].chosen_name);
-            }
-        } catch (err) {
-            console.error('Erro ao carregar foto do grupo:', err);
-        }
-    }
-
     async function handleLogout() {
+        if (demoMode) {
+            demoMode = false;
+            currentUser = null;
+            currentProfile = null;
+            resetCheckInButton();
+            updateGroupUI(null);
+            showView(viewOnboarding);
+            showToast('Saíste do Modo Demo.', 2500, 'light');
+            return;
+        }
+
+        if (!supabase) return;
         try {
             await supabase.auth.signOut();
             showToast('Sessão terminada.', 2500, 'light');
@@ -284,61 +418,76 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    setTimeout(() => {
-        if (!authResolved && activeView === viewLoading) {
+    // Auto-enter Demo Mode if URL contains ?demo=1
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('demo') === '1') {
+        enterDemoMode();
+    } else {
+        // Fast failsafe (3s) so splash never hangs if Supabase is paused/offline
+        setTimeout(() => {
+            if (!authResolved && activeView === viewLoading) {
+                showView(viewOnboarding);
+            }
+        }, 3000);
+
+        if (supabase) {
+            supabase.auth.onAuthStateChange(async (event, session) => {
+                if (demoMode) return;
+                authResolved = true;
+
+                try {
+                    if (event === 'TOKEN_REFRESHED' && session) {
+                        currentUser = session.user;
+                        return;
+                    }
+
+                    if (!session) {
+                        currentUser = null;
+                        currentProfile = null;
+                        latestGroupPhotoUrl = '';
+                        supabase.removeAllChannels();
+                        localStorage.removeItem('userName');
+                        localStorage.removeItem('groupCode');
+                        resetCheckInButton();
+                        updateGroupUI(null);
+                        showView(viewOnboarding);
+                        return;
+                    }
+
+                    currentUser = session.user;
+                    const profile = await checkUserProfile(currentUser.id);
+
+                    if (!profile || !profile.height_cm || !profile.current_group_code) {
+                        currentProfile = profile;
+                        openProfileView({ editMode: false });
+                        return;
+                    }
+
+                    currentProfile = profile;
+                    clearPendingInviteGroup();
+                    localStorage.setItem('userName', profile.full_name || getActiveUserName());
+                    localStorage.setItem('groupCode', profile.current_group_code);
+
+                    updateGroupUI(profile);
+                    connectRouletteListener(profile.current_group_code, profile.full_name);
+                    syncCheckInStatus();
+                    homeDataController.load();
+                    feedController.load();
+                    showView(viewHome);
+                } catch (err) {
+                    console.error('Erro crítico no router de autenticação:', err);
+                    if (currentUser) openProfileView({ editMode: false });
+                    else showView(viewOnboarding);
+                }
+            });
+        } else {
             showView(viewOnboarding);
         }
-    }, REQUEST_TIMEOUT_MS);
-
-    supabase.auth.onAuthStateChange(async (event, session) => {
-        authResolved = true;
-
-        try {
-            if (event === 'TOKEN_REFRESHED' && session) {
-                currentUser = session.user;
-                return;
-            }
-
-            if (!session) {
-                currentUser = null;
-                currentProfile = null;
-                latestGroupPhotoUrl = '';
-                supabase.removeAllChannels();
-                localStorage.removeItem('userName');
-                localStorage.removeItem('groupCode');
-                resetCheckInButton();
-                updateGroupUI(null);
-                showView(viewOnboarding);
-                return;
-            }
-
-            currentUser = session.user;
-            const profile = await checkUserProfile(currentUser.id);
-
-            if (!profile || !profile.height_cm || !profile.current_group_code) {
-                currentProfile = profile;
-                openProfileView({ editMode: false });
-                return;
-            }
-
-            currentProfile = profile;
-            localStorage.setItem('userName', profile.full_name || getActiveUserName());
-            localStorage.setItem('groupCode', profile.current_group_code);
-
-            updateGroupUI(profile);
-            connectRouletteListener(profile.current_group_code, profile.full_name);
-            syncCheckInStatus();
-            syncLatestGroupPhoto();
-            showView(viewHome);
-        } catch (err) {
-            console.error('Erro crítico no router de autenticação:', err);
-            if (currentUser) openProfileView({ editMode: false });
-            else showView(viewOnboarding);
-        }
-    });
+    }
 
     // --- SUPABASE REALTIME (ROLETA) ---
     function connectRouletteListener(userGroup, userName) {
+        if (!supabase || demoMode) return;
         const uName = userName || getActiveUserName();
         const groupCode = userGroup || 'NO_GROUP';
 
@@ -368,6 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!newRow || newRow.group_code !== activeGroupCode) return;
 
         if (newRow.photo_url) {
+            feedController.load();
             openRewardView(newRow.photo_url);
             return;
         }
@@ -388,10 +538,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginEmailBtn = document.getElementById('loginEmailBtn');
     const registerEmailBtn = document.getElementById('registerEmailBtn');
     const loginGoogleBtn = document.getElementById('loginGoogleBtn');
+    const demoLoginBtn = document.getElementById('demoLoginBtn');
+
+    if (demoLoginBtn) {
+        demoLoginBtn.addEventListener('click', enterDemoMode);
+    }
 
     if (authForm) {
         authForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!supabase) {
+                showToast('Supabase indisponível. Usa o Modo Demo.', 3000, 'error');
+                return;
+            }
             const email = authEmail?.value.trim();
             const password = authPassword?.value;
 
@@ -410,7 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (error) throw error;
             } catch (err) {
                 console.error('Erro no login por email:', err);
-                showToast(err.message || 'Credenciais inválidas.', 3500, 'error');
+                showToast(err.message || 'Credenciais inválidas ou servidor pausado.', 3500, 'error');
             } finally {
                 if (loginEmailBtn) {
                     loginEmailBtn.textContent = 'ENTRAR';
@@ -422,6 +581,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (registerEmailBtn) {
         registerEmailBtn.addEventListener('click', async () => {
+            if (!supabase) return;
             const email = authEmail?.value.trim();
             const password = authPassword?.value;
 
@@ -450,6 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (loginGoogleBtn) {
         loginGoogleBtn.addEventListener('click', async () => {
+            if (!supabase) return;
             loginGoogleBtn.disabled = true;
             try {
                 const { error } = await supabase.auth.signInWithOAuth({
@@ -469,6 +630,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveProfileBtn = document.getElementById('saveProfileBtn');
     const profileCancelBtn = document.getElementById('profileCancelBtn');
     const profileLogoutBtn = document.getElementById('profileLogoutBtn');
+    const generateGroupBtn = document.getElementById('generateGroupBtn');
+    const profileGroupInput = document.getElementById('profileGroup');
+
+    if (generateGroupBtn && profileGroupInput) {
+        generateGroupBtn.addEventListener('click', () => {
+            const newCode = generateGroupCode();
+            profileGroupInput.value = newCode;
+            showToast(`Novo código gerado: ${newCode}`, 2500, 'volt');
+        });
+    }
 
     if (profileLogoutBtn) {
         profileLogoutBtn.addEventListener('click', handleLogout);
@@ -487,6 +658,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    if (inviteGroupBtn) {
+        inviteGroupBtn.addEventListener('click', () => shareGroupInvite(getActiveGroupCode()));
+    }
+
+    if (adminInviteBtn) {
+        adminInviteBtn.addEventListener('click', () => shareGroupInvite(getActiveGroupCode()));
+    }
+
     if (profileForm) {
         profileForm.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -496,9 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const weightNum = Number(document.getElementById('profileWeight')?.value);
             const paceSeconds = parsePaceToSeconds(document.getElementById('profilePace')?.value);
             const level = document.getElementById('profileLevel')?.value;
-            const group = String(document.getElementById('profileGroup')?.value || '')
-                .trim()
-                .toUpperCase();
+            const group = sanitizeGroupCode(document.getElementById('profileGroup')?.value);
 
             if (!heightNum || heightNum < 100 || heightNum > 250) {
                 showToast('Indica uma altura válida (100 a 250 cm).', 3000, 'error');
@@ -541,44 +718,51 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const profileData = { id: currentUser.id, ...baseFields };
 
-                let { error } = isEditingProfile
-                    ? await withTimeout(
-                          supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
-                          REQUEST_TIMEOUT_MS,
-                          'Timeout ao atualizar perfil no Supabase.'
-                      )
-                    : await withTimeout(
-                          supabase.from('profiles').insert(profileData),
-                          REQUEST_TIMEOUT_MS,
-                          'Timeout ao criar perfil no Supabase.'
-                      );
+                if (demoMode) {
+                    currentProfile = { ...(currentProfile || {}), ...profileData };
+                    localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(currentProfile));
+                } else {
+                    let { error } = isEditingProfile
+                        ? await withTimeout(
+                              supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
+                              REQUEST_TIMEOUT_MS,
+                              'Timeout ao atualizar perfil no Supabase.'
+                          )
+                        : await withTimeout(
+                              supabase.from('profiles').insert(profileData),
+                              REQUEST_TIMEOUT_MS,
+                              'Timeout ao criar perfil no Supabase.'
+                          );
 
-                if (
-                    !isEditingProfile &&
-                    error &&
-                    (error.code === '23505' ||
-                        error.message?.toLowerCase().includes('duplicate') ||
-                        error.message?.toLowerCase().includes('already exists'))
-                ) {
-                    const updateResult = await withTimeout(
-                        supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
-                        REQUEST_TIMEOUT_MS,
-                        'Timeout ao atualizar perfil no Supabase.'
-                    );
-                    error = updateResult.error;
+                    if (
+                        !isEditingProfile &&
+                        error &&
+                        (error.code === '23505' ||
+                            error.message?.toLowerCase().includes('duplicate') ||
+                            error.message?.toLowerCase().includes('already exists'))
+                    ) {
+                        const updateResult = await withTimeout(
+                            supabase.from('profiles').update(baseFields).eq('id', currentUser.id),
+                            REQUEST_TIMEOUT_MS,
+                            'Timeout ao atualizar perfil no Supabase.'
+                        );
+                        error = updateResult.error;
+                    }
+
+                    if (error) throw error;
+                    currentProfile = { ...(currentProfile || {}), ...profileData };
                 }
 
-                if (error) throw error;
-
-                currentProfile = { ...(currentProfile || {}), ...profileData };
                 isEditingProfile = false;
+                clearPendingInviteGroup();
                 localStorage.setItem('userName', uName);
                 localStorage.setItem('groupCode', group);
 
                 updateGroupUI(currentProfile);
                 connectRouletteListener(group, uName);
                 syncCheckInStatus();
-                syncLatestGroupPhoto();
+                homeDataController.load();
+                feedController.load();
                 showView(viewHome);
                 showToast('Perfil guardado!', 2500, 'volt');
             } catch (err) {
@@ -656,17 +840,24 @@ document.addEventListener('DOMContentLoaded', () => {
             setCheckedInState();
 
             try {
+                const uName = getActiveUserName();
+                const gCode = getActiveGroupCode();
+
+                if (demoMode) {
+                    const list = readDemoCheckins(gCode);
+                    list.push({ pace: selectedPace, name: uName, group_code: gCode });
+                    writeDemoCheckins(gCode, list);
+                    homeDataController.renderStreaks(list);
+                    showToast(`Check-in confirmado: ${selectedPace}`, 2500, 'volt');
+                    return;
+                }
+
                 const { error } = await supabase
                     .from('checkins')
-                    .insert([
-                        {
-                            pace: selectedPace,
-                            name: getActiveUserName(),
-                            group_code: getActiveGroupCode()
-                        }
-                    ]);
+                    .insert([{ pace: selectedPace, name: uName, group_code: gCode }]);
 
                 if (error) throw error;
+                homeDataController.load();
                 showToast(`Check-in confirmado: ${selectedPace}`, 2500, 'volt');
             } catch (err) {
                 console.error('Erro ao registar check-in:', err);
@@ -692,117 +883,19 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- FEED NAVIGATION & DYNAMIC GROUP POST ---
+    // --- FEED NAVIGATION ---
     const homeNavFy = document.getElementById('navHomeFy');
     const feedNavGrupo = document.getElementById('navFeedGrupo');
-    const feedScroller = document.getElementById('feedScroller');
 
     if (homeNavFy && viewFeed) {
-        homeNavFy.addEventListener('click', () => showView(viewFeed));
+        homeNavFy.addEventListener('click', () => {
+            feedController.load();
+            showView(viewFeed);
+        });
     }
 
     if (feedNavGrupo && viewHome) {
         feedNavGrupo.addEventListener('click', () => showView(viewHome));
-    }
-
-    function wireFeedActions(root) {
-        root.querySelectorAll('.btn-like').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const icon = btn.querySelector('.feed-icon');
-                const countEl = btn.querySelector('.feed-action-count');
-                const isNowLiked = btn.classList.toggle('is-liked');
-
-                if (icon) icon.classList.toggle('liked', isNowLiked);
-                if (countEl) {
-                    const current = parseInt(countEl.textContent, 10) || 0;
-                    countEl.textContent = String(isNowLiked ? current + 1 : Math.max(0, current - 1));
-                }
-            });
-        });
-
-        root.querySelectorAll('.btn-comment').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                showToast('Comentários disponíveis em breve.', 2200, 'light');
-            });
-        });
-
-        root.querySelectorAll('.btn-share').forEach((btn) => {
-            btn.addEventListener('click', async () => {
-                const photoUrl = btn.dataset.photoUrl;
-                if (photoUrl) {
-                    openRevealWithPhoto(photoUrl);
-                    return;
-                }
-
-                const shareData = {
-                    title: 'tréximo',
-                    text: 'Treino registado no tréximo!',
-                    url: window.location.href
-                };
-
-                if (navigator.share) {
-                    try {
-                        await navigator.share(shareData);
-                        return;
-                    } catch (err) {
-                        if (err.name === 'AbortError') return;
-                    }
-                }
-                showToast('Link copiado para partilha!', 2500, 'volt');
-            });
-        });
-    }
-
-    function injectGroupPostInFeed(photoUrl, photographerName) {
-        if (!feedScroller || !photoUrl) return;
-
-        const existing = document.getElementById('liveGroupFeedPost');
-        if (existing) existing.remove();
-
-        const gCode = getActiveGroupCode();
-        const paceFormatted = formatPaceFromSeconds(currentProfile?.pace_avg) || '05:15';
-        const authorLabel = photographerName ? ` • Foto por ${photographerName}` : '';
-
-        const article = document.createElement('article');
-        article.id = 'liveGroupFeedPost';
-        article.className = 'feed-post';
-        article.style.backgroundImage = `linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 35%), url("${photoUrl}")`;
-
-        article.innerHTML = `
-            <div class="feed-gradient"></div>
-            <div class="feed-club-info">
-                <div class="feed-club-avatar"></div>
-                <div class="feed-club-text"></div>
-            </div>
-            <div class="feed-stamp">
-                <div class="feed-stamp-text"></div>
-            </div>
-            <div class="feed-reactions">
-                <button type="button" class="feed-action btn-like" aria-label="Gostar">
-                    <span class="feed-icon">🔥</span>
-                    <span class="feed-action-count">1</span>
-                </button>
-                <button type="button" class="feed-action btn-comment" aria-label="Comentários">
-                    <span class="feed-icon">💬</span>
-                    <span class="feed-action-count">0</span>
-                </button>
-                <button type="button" class="feed-action btn-share" aria-label="Criar Story">
-                    <span class="feed-icon feed-icon-share">🚀</span>
-                </button>
-            </div>
-        `;
-
-        // Use textContent for user-derived values to avoid XSS
-        article.querySelector('.feed-club-text').textContent = `Grupo ${gCode}${authorLabel}`;
-        article.querySelector('.feed-stamp-text').textContent = `TRÉXIMO AO VIVO | PACE: ${paceFormatted}/KM`;
-        article.querySelector('.btn-share').dataset.photoUrl = photoUrl;
-
-        wireFeedActions(article);
-        feedScroller.prepend(article);
-    }
-
-    if (feedScroller) {
-        wireFeedActions(feedScroller);
     }
 
     // --- ADMIN EVENT LOGIC (PAINEL DO CAPITÃO) ---
@@ -818,69 +911,73 @@ document.addEventListener('DOMContentLoaded', () => {
     const fillSocial = viewAdmin?.querySelector('.fill-social');
     const fillCaminhada = viewAdmin?.querySelector('.fill-caminhada');
 
+    function renderAdminStats(rows) {
+        const list = rows || [];
+        const total = list.length;
+        const buckets = { coelho: [], medio: [], social: [], caminhada: [] };
+
+        list.forEach((row) => {
+            const pName = row.name || 'Sem Nome';
+            const pace = String(row.pace || '');
+            if (pace.includes('Coelho')) buckets.coelho.push(pName);
+            else if (pace.includes('Médio')) buckets.medio.push(pName);
+            else if (pace.includes('Social')) buckets.social.push(pName);
+            else if (pace.includes('Caminhada')) buckets.caminhada.push(pName);
+        });
+
+        const counts = [
+            buckets.coelho.length,
+            buckets.medio.length,
+            buckets.social.length,
+            buckets.caminhada.length
+        ];
+
+        if (adminOverviewNumber) adminOverviewNumber.textContent = String(total);
+
+        if (paceCounts.length >= 4) {
+            counts.forEach((c, idx) => {
+                paceCounts[idx].textContent = String(c);
+            });
+        }
+
+        const pct = (n) => (total > 0 ? `${(n / total) * 100}%` : '0%');
+        if (fillCoelho) fillCoelho.style.width = pct(counts[0]);
+        if (fillMedio) fillMedio.style.width = pct(counts[1]);
+        if (fillSocial) fillSocial.style.width = pct(counts[2]);
+        if (fillCaminhada) fillCaminhada.style.width = pct(counts[3]);
+
+        const maxCount = Math.max(...counts);
+        paceItems.forEach((item, idx) => {
+            item.classList.toggle('active-pace', maxCount > 0 && counts[idx] === maxCount);
+        });
+
+        const namesCoelhoEl = document.getElementById('names-coelho');
+        const namesMedioEl = document.getElementById('names-medio');
+        const namesSocialEl = document.getElementById('names-social');
+        const namesCaminhadaEl = document.getElementById('names-caminhada');
+
+        if (namesCoelhoEl) namesCoelhoEl.textContent = buckets.coelho.join(', ');
+        if (namesMedioEl) namesMedioEl.textContent = buckets.medio.join(', ');
+        if (namesSocialEl) namesSocialEl.textContent = buckets.social.join(', ');
+        if (namesCaminhadaEl) namesCaminhadaEl.textContent = buckets.caminhada.join(', ');
+    }
+
     async function loadAdminStats() {
+        const gCode = getActiveGroupCode();
+
+        if (demoMode) {
+            renderAdminStats(readDemoCheckins(gCode));
+            return;
+        }
+
         try {
-            const gCode = getActiveGroupCode();
             const { data, error } = await supabase
                 .from('checkins')
                 .select('pace, name')
                 .eq('group_code', gCode);
 
             if (error) throw error;
-
-            const rows = data || [];
-            const total = rows.length;
-            const buckets = {
-                coelho: [],
-                medio: [],
-                social: [],
-                caminhada: []
-            };
-
-            rows.forEach((row) => {
-                const pName = row.name || 'Sem Nome';
-                const pace = String(row.pace || '');
-                if (pace.includes('Coelho')) buckets.coelho.push(pName);
-                else if (pace.includes('Médio')) buckets.medio.push(pName);
-                else if (pace.includes('Social')) buckets.social.push(pName);
-                else if (pace.includes('Caminhada')) buckets.caminhada.push(pName);
-            });
-
-            const counts = [
-                buckets.coelho.length,
-                buckets.medio.length,
-                buckets.social.length,
-                buckets.caminhada.length
-            ];
-
-            if (adminOverviewNumber) adminOverviewNumber.textContent = String(total);
-
-            if (paceCounts.length >= 4) {
-                counts.forEach((c, idx) => {
-                    paceCounts[idx].textContent = String(c);
-                });
-            }
-
-            const pct = (n) => (total > 0 ? `${(n / total) * 100}%` : '0%');
-            if (fillCoelho) fillCoelho.style.width = pct(counts[0]);
-            if (fillMedio) fillMedio.style.width = pct(counts[1]);
-            if (fillSocial) fillSocial.style.width = pct(counts[2]);
-            if (fillCaminhada) fillCaminhada.style.width = pct(counts[3]);
-
-            const maxCount = Math.max(...counts);
-            paceItems.forEach((item, idx) => {
-                item.classList.toggle('active-pace', maxCount > 0 && counts[idx] === maxCount);
-            });
-
-            const namesCoelhoEl = document.getElementById('names-coelho');
-            const namesMedioEl = document.getElementById('names-medio');
-            const namesSocialEl = document.getElementById('names-social');
-            const namesCaminhadaEl = document.getElementById('names-caminhada');
-
-            if (namesCoelhoEl) namesCoelhoEl.textContent = buckets.coelho.join(', ');
-            if (namesMedioEl) namesMedioEl.textContent = buckets.medio.join(', ');
-            if (namesSocialEl) namesSocialEl.textContent = buckets.social.join(', ');
-            if (namesCaminhadaEl) namesCaminhadaEl.textContent = buckets.caminhada.join(', ');
+            renderAdminStats(data || []);
         } catch (err) {
             console.error('Erro ao carregar estatísticas do admin:', err);
             showToast('Erro ao carregar dados do grupo.', 3000, 'error');
@@ -891,6 +988,7 @@ document.addEventListener('DOMContentLoaded', () => {
         adminTriggerBtn.addEventListener('click', () => {
             showView(viewAdmin);
             loadAdminStats();
+            homeDataController.load();
         });
     }
 
@@ -907,6 +1005,14 @@ document.addEventListener('DOMContentLoaded', () => {
             adminStartBtn.disabled = true;
             try {
                 const gCode = getActiveGroupCode();
+
+                if (demoMode) {
+                    triggerRouletteAlert();
+                    showToast(`ROLETA ATIVADA! Foste escolhido em ${gCode}!`, 3500, 'light');
+                    openCameraFlow();
+                    return;
+                }
+
                 const { data, error: fetchError } = await supabase
                     .from('checkins')
                     .select('name')

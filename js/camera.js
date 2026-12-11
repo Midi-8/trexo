@@ -1,10 +1,40 @@
-// Camera & Roulette Photo Capture Controller
+// Camera & Roulette Photo Capture Controller (Supabase + Demo fallback)
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
 
+function createFallbackPhotoDataUrl(groupCode, userName) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const ctx = canvas.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+    grad.addColorStop(0, '#141a08');
+    grad.addColorStop(0.5, '#0d0d0d');
+    grad.addColorStop(1, '#1a2406');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1920);
+
+    ctx.fillStyle = '#CAFF33';
+    ctx.font = '900 120px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('tréximo', 540, 860);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 44px Inter, sans-serif';
+    ctx.fillText(`FOTO DE GRUPO • ${groupCode}`, 540, 960);
+
+    ctx.fillStyle = '#888888';
+    ctx.font = '600 34px Inter, sans-serif';
+    ctx.fillText(`Capturada por ${userName} (Modo Demo)`, 540, 1040);
+
+    return canvas.toDataURL('image/jpeg', 0.85);
+}
+
 export function createCameraController({
     supabase,
+    isDemoMode,
     getActiveGroupCode,
     getActiveUserName,
     onClose,
@@ -72,7 +102,10 @@ export function createCameraController({
             }
         } catch (err) {
             console.error('Erro ao aceder à câmara:', err);
-            showToast('Permissão de câmara negada ou dispositivo indisponível.', 3500, 'error');
+            const msg = isDemoMode()
+                ? 'Sem câmara disponível — o obturador gera uma foto de demonstração.'
+                : 'Permissão de câmara negada ou dispositivo indisponível.';
+            showToast(msg, 3500, isDemoMode() ? 'light' : 'error');
         }
     }
 
@@ -170,11 +203,32 @@ export function createCameraController({
                 if (camLoadingOverlay) camLoadingOverlay.classList.remove('hidden');
 
                 try {
+                    const gCode = getActiveGroupCode();
+                    const uName = getActiveUserName();
+                    const hasVideoFrame =
+                        camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
+
+                    // Demo mode works locally with webcam OR generated demo card
+                    if (isDemoMode()) {
+                        let photoDataUrl;
+                        if (hasVideoFrame && camCanvas) {
+                            camCanvas.width = camVideoFeed.videoWidth;
+                            camCanvas.height = camVideoFeed.videoHeight;
+                            camCanvas
+                                .getContext('2d')
+                                .drawImage(camVideoFeed, 0, 0, camCanvas.width, camCanvas.height);
+                            photoDataUrl = camCanvas.toDataURL('image/jpeg', 0.82);
+                        } else {
+                            photoDataUrl = createFallbackPhotoDataUrl(gCode, uName);
+                        }
+                        stopFeed();
+                        onUploadSuccess(photoDataUrl);
+                        return;
+                    }
+
                     if (!camVideoFeed || !camCanvas) {
                         throw new Error('Elementos de câmara indisponíveis.');
                     }
-
-                    const hasVideoFrame = camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
                     if (!hasVideoFrame) {
                         throw new Error('A câmara ainda não está pronta. Verifica as permissões.');
                     }
@@ -193,8 +247,6 @@ export function createCameraController({
 
                     stopFeed();
 
-                    const gCode = getActiveGroupCode();
-                    const uName = getActiveUserName();
                     const fileName = `${gCode}_${Date.now()}.jpg`;
 
                     const { error: uploadError } = await withTimeout(

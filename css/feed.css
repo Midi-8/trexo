@@ -81,6 +81,12 @@
     border-radius: 50%;
     background-color: var(--bg-card);
     border: 2px solid var(--text-main);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 900;
+    color: var(--accent-volt);
 }
 
 .feed-club-text {
