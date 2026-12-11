@@ -7,8 +7,8 @@ import { geoService, haversineKm } from './services/geoService.js';
 import { notificationService } from './services/notificationService.js';
 import { timerService } from './services/timerService.js';
 
-const LOCAL_RUNS_KEY = 'treximo_completed_runs_count';
-const LOCAL_RUN_HISTORY_KEY = 'treximo_run_history_v1';
+const LOCAL_RUNS_KEY = 'trexo_completed_runs_count';
+const LOCAL_RUN_HISTORY_KEY = 'trexo_run_history_v1';
 const HOLD_TO_FINISH_MS = 1100;
 
 export function formatDuration(totalSeconds) {
@@ -210,13 +210,13 @@ export function exportRunToGpx(run) {
 
     const dateTag = new Date(endMs).toISOString().slice(0, 10);
     const gpxXml = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="treximo" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="trexo" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
-    <name>Tréximo ${Number(run?.distanceKm || 0).toFixed(2)} km</name>
+    <name>Trexo ${Number(run?.distanceKm || 0).toFixed(2)} km</name>
     <time>${new Date(startMs).toISOString()}</time>
   </metadata>
   <trk>
-    <name>Corrida Tréximo (${run?.paceLabel || '--:--/KM'})</name>
+    <name>Corrida Trexo (${run?.paceLabel || '--:--/KM'})</name>
     <type>running</type>
     <trkseg>
 ${trkpts}
@@ -228,7 +228,7 @@ ${trkpts}
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `treximo-corrida-${dateTag}.gpx`;
+    a.download = `trexo-corrida-${dateTag}.gpx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -289,7 +289,7 @@ export function createRunTrackerController({
         onTrigger: ({ challenge, triggeredAt }) => {
             updateBeRealStatusUI('Alerta disparado!');
             notificationService.notifyBeRealAlert({
-                title: 'Hora do Tréximo!',
+                title: 'Hora do Trexo!',
                 body: `${challenge.prompt} Tens 01:00.`
             });
             onBeRealAlert?.({
@@ -308,10 +308,10 @@ export function createRunTrackerController({
             return;
         }
         if (isRunning && !beRealScheduler.hasTriggered()) {
-            beRealStatusPill.textContent = 'Alerta Tréximo armado';
+            beRealStatusPill.textContent = 'Alerta Trexo armado';
             beRealStatusPill.classList.remove('hidden');
         } else if (beRealScheduler.hasTriggered()) {
-            beRealStatusPill.textContent = 'Momento Tréximo disparado';
+            beRealStatusPill.textContent = 'Momento Trexo disparado';
             beRealStatusPill.classList.remove('hidden');
         } else {
             beRealStatusPill.classList.add('hidden');

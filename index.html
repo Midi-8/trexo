@@ -5,11 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description"
-        content="tréximo — App social de corrida para grupos: check-in por ritmo, cronómetro GPS, roleta fotográfica em tempo real e Stories 1080×1920.">
+        content="trexo — App social de corrida para grupos: check-in por ritmo, cronómetro GPS, momentos fotográficos em tempo real e Stories 1080×1920.">
 
     <!-- Open Graph / Social Invite Previews -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="tréximo — Corre com o teu grupo">
+    <meta property="og:title" content="trexo — Corre com o teu grupo">
     <meta property="og:description"
         content="Check-in por ritmo, cronómetro GPS, ranking do grupo e roleta fotográfica ao vivo.">
     <meta property="og:locale" content="pt_PT">
@@ -26,7 +26,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 
-    <title>tréximo</title>
+    <title>trexo</title>
 
     <script>
         if (
@@ -43,8 +43,8 @@
                         });
                     })
                     .then(function () {
-                        if (!sessionStorage.getItem('treximo_sw_reset')) {
-                            sessionStorage.setItem('treximo_sw_reset', '1');
+                        if (!sessionStorage.getItem('trexo_sw_reset')) {
+                            sessionStorage.setItem('trexo_sw_reset', '1');
                             location.reload();
                         }
                     });
@@ -84,7 +84,7 @@
     <div id="inviteModalOverlay" class="invite-modal-overlay" aria-hidden="true"></div>
     <div id="inviteModal" class="invite-modal-card" role="dialog" aria-modal="true" aria-labelledby="inviteModalGroupBadge" aria-hidden="true">
         <button type="button" id="inviteModalCloseBtn" class="invite-modal-close" aria-label="Fechar">✕</button>
-        <div class="invite-modal-brand"><span class="brand-t">T</span>réximo</div>
+        <div class="invite-modal-brand"><span class="brand-t">T</span>rexo</div>
         <span id="inviteModalGroupBadge" class="group-badge">GRUPO</span>
         <div class="invite-qr-frame">
             <canvas id="inviteQrCanvas"></canvas>
@@ -103,7 +103,7 @@
     <!-- VIEW 0: LOADING SPLASH -->
     <section id="view-loading" class="spa-view has-aurora" aria-label="A carregar">
         <div class="loading-brand">
-            <div class="loading-logo"><span class="brand-t">T</span>réximo</div>
+            <div class="loading-logo"><span class="brand-t">T</span>rexo</div>
             <div class="loading-spinner" aria-hidden="true"></div>
         </div>
     </section>
@@ -111,7 +111,7 @@
     <!-- VIEW: ONBOARDING / AUTH -->
     <section id="view-onboarding" class="spa-view has-aurora hidden">
         <main class="onboarding-content">
-            <div class="onboarding-brand-mark"><span class="brand-t">T</span>réximo</div>
+            <div class="onboarding-brand-mark"><span class="brand-t">T</span>rexo</div>
 
             <div class="onboarding-header">
                 <div id="inviteNoticeBanner" class="invite-banner hidden"></div>
@@ -330,7 +330,7 @@
             </button>
 
             <button type="button" id="homeInButton" class="home-massive-cta" aria-label="Confirmar presença no treino">
-                VOU
+                TREXO?
             </button>
 
             <button type="button" id="inviteGroupBtn" class="dock-side-btn hidden" aria-label="Convidar para o grupo">
@@ -382,7 +382,7 @@
                 <div class="cam-pulsing-circle"></div>
                 <span id="camCountdown" class="cam-countdown-text">01:00</span>
             </div>
-            <div class="cam-logo"><span class="brand-t">T</span>réximo</div>
+            <div class="cam-logo"><span class="brand-t">T</span>rexo</div>
             <button type="button" id="camCloseBtn" class="cam-close-btn" aria-label="Fechar câmara">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" aria-hidden="true">
@@ -400,7 +400,7 @@
 
             <div class="cam-mission-overlay">
                 <div class="cam-mission-head">
-                    <h2 id="camMissionTitle" class="cam-mission-title">HORA DO TRÉXIMO</h2>
+                    <h2 id="camMissionTitle" class="cam-mission-title">HORA DO TREXO</h2>
                     <button type="button" id="camShuffleMissionBtn" class="cam-shuffle-btn"
                         aria-label="Trocar desafio" title="Outro desafio">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
@@ -483,7 +483,7 @@
             <svg id="revRouteSvg" class="rev-route-svg hidden" viewBox="0 0 320 260" aria-label="Traçado GPS da corrida"></svg>
 
             <div class="rev-stamp">
-                <div class="rev-stamp-row tag">TRÉXIMO</div>
+                <div class="rev-stamp-row tag">TREXO</div>
                 <div class="rev-stamp-row distance">—</div>
                 <div class="rev-stamp-row pace"></div>
             </div>

@@ -1,4 +1,4 @@
-package pt.midi8.treximo;
+package pt.midi8.trexo;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

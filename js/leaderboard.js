@@ -3,7 +3,7 @@
 import { isGroupAdminRole } from './groups.js';
 import { getCompletedRunsCount } from './run.js';
 
-const PHOTO_COUNT_KEY = 'treximo_photos_taken_count';
+const PHOTO_COUNT_KEY = 'trexo_photos_taken_count';
 
 export function incrementPhotosTakenCount() {
     const current = parseInt(localStorage.getItem(PHOTO_COUNT_KEY) || '0', 10) || 0;

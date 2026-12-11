@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">tréximo</string>
-    <string name="title_activity_main">tréximo</string>
-    <string name="package_name">pt.midi8.treximo</string>
-    <string name="custom_url_scheme">pt.midi8.treximo</string>
+    <string name="app_name">trexo</string>
+    <string name="title_activity_main">trexo</string>
+    <string name="package_name">pt.midi8.trexo</string>
+    <string name="custom_url_scheme">pt.midi8.trexo</string>
 </resources>

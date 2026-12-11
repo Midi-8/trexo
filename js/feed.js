@@ -4,7 +4,7 @@ import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
 import { offlineQueueService } from './services/offlineQueueService.js';
 
-const LOCAL_POST_META_KEY = 'treximo_post_meta_v1';
+const LOCAL_POST_META_KEY = 'trexo_post_meta_v1';
 
 function readLocalPostMeta() {
     try {
@@ -245,7 +245,7 @@ export function createFeedController({
             const bgImg = document.createElement('img');
             bgImg.className = 'feed-post-img';
             bgImg.src = post.photo_url;
-            bgImg.alt = `Foto de ${post.club_name || post.group_code || 'tréximo'}`;
+            bgImg.alt = `Foto de ${post.club_name || post.group_code || 'trexo'}`;
             bgImg.decoding = 'async';
             bgImg.loading = index === 0 ? 'eager' : 'lazy';
             if (index === 0) bgImg.fetchPriority = 'high';
@@ -351,7 +351,7 @@ export function createFeedController({
                     photoUrl: post.photo_url,
                     tagText: post.challenge_prompt
                         ? `${post.challenge_prompt.toUpperCase()} · ${post.group_code || clubTitle}`
-                        : `TRÉXIMO · ${post.group_code || clubTitle}`,
+                        : `TREXO · ${post.group_code || clubTitle}`,
                     distanceText: kmText.toUpperCase(),
                     paceText: paceClean ? `PACE: ${paceClean.toUpperCase()}` : ''
                 });

@@ -1,5 +1,5 @@
 /* ================================
-   GLOBAL DESIGN SYSTEM (MIDI8 × TRÉXIMO)
+   GLOBAL DESIGN SYSTEM (MIDI8 × TREXO)
    Default: MIDI8 Porcelain Light Theme (matches midi8.pt)
    Optional: MIDI8 Obsidian Dark Theme ([data-theme="dark"])
    Official MIDI8 Palette:
@@ -190,7 +190,7 @@ select:focus-visible {
     outline-offset: 2px;
 }
 
-/* Signature MIDI8 Tricolor Fade on the italic "T" of Tréximo */
+/* Signature MIDI8 Tricolor Fade on the italic "T" of Trexo */
 .brand-t,
 .brand-accent {
     display: inline-block;

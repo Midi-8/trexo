@@ -1,7 +1,7 @@
 {
-    "name": "tréximo",
-    "short_name": "tréximo",
-    "description": "App social de corrida — do grego antigo τρέξιμο (eu corro). Check-in de ritmos, cronómetro GPS, traçado de rota e roleta fotográfica.",
+    "name": "trexo",
+    "short_name": "trexo",
+    "description": "App social de corrida para grupos. Check-in de ritmos, cronómetro GPS, traçado de rota e momentos fotográficos.",
     "start_url": "./index.html",
     "scope": "./",
     "display": "standalone",

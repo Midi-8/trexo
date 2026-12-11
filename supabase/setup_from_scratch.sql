@@ -1,5 +1,5 @@
 -- ============================================================
--- tréximo — Setup & Alinhamento Completo (Idempotente)
+-- trexo — Setup & Alinhamento Completo (Idempotente)
 -- Seguro para correr no SQL Editor tanto num projeto Supabase NOVO
 -- como num projeto EXISTENTE: cria tabelas/colunas em falta, índices,
 -- triggers, RLS (incluindo update/delete em checkins), Realtime e Storage.
@@ -200,7 +200,7 @@ create table if not exists public.posts (
     group_code text not null,
     author_id uuid references auth.users (id) on delete set null,
     author_name text not null default 'Atleta',
-    club_name text not null default 'tréximo Club',
+    club_name text not null default 'Trexo Club',
     photo_url text not null,
     distance_km numeric(6, 2) not null default 5.0 check (distance_km >= 0),
     pace_label text not null default '5:15/KM',

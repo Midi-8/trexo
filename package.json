@@ -1,9 +1,9 @@
 {
-  "name": "treximo",
+  "name": "trexo",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "tréximo — App social de corrida para grupos (PWA / SPA) com Vite e Supabase",
+  "description": "trexo — App social de corrida para grupos (PWA / SPA) com Vite e Supabase",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -1,15 +1,15 @@
-# tréximo
+# trexo
 
 Aplicação web mobile-first instalável (PWA / SPA) para grupos de corrida sociais, construída com **Vite + Node.js** e **Supabase**, com autenticação, criação/entrada em grupos com papéis (**Criador**, **Admin**, **Corredor**), 3 páginas principais (`FY` · `INÍCIO` · `GRUPO`), check-in por ritmo, chat e sondagens em tempo real, meteorologia, gestão do grupo, roleta fotográfica, tracker GPS com áudio/GPX, gestor de ténis e Stories 1080×1920.
 
 ## Estrutura do Projeto
 
 ```text
-treximo/
+trexo/
 ├── index.html                  # Shell da SPA com todas as views
 ├── package.json                # Scripts e dependências Node.js (Vite, Supabase, QRCode)
 ├── vite.config.js              # Configuração do Vite (dev/preview na porta 8080, build em dist/)
-├── capacitor.config.json       # Configuração Capacitor (appId pt.midi8.treximo, Android/iOS)
+├── capacitor.config.json       # Configuração Capacitor (appId pt.midi8.trexo, Android/iOS)
 ├── android/                    # Projeto nativo Android gerado pelo Capacitor
 ├── .env.example                # Variáveis de ambiente opcionais do Supabase
 ├── public/
@@ -105,4 +105,4 @@ npm run cap:add:ios
 npm run cap:ios
 ```
 
-> **Login Google em app nativa:** adiciona `pt.midi8.treximo://auth-callback` em **Supabase → Authentication → URL Configuration → Redirect URLs**.
+> **Login Google em app nativa:** adiciona `pt.midi8.trexo://auth-callback` em **Supabase → Authentication → URL Configuration → Redirect URLs**.

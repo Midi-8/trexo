@@ -5,10 +5,10 @@ import { getRoleLabel } from './groups.js';
 import { exportRunToGpx, formatDuration, getRunHistory, renderRouteSvg } from './run.js';
 import { showToast } from './ui.js';
 
-const AVATAR_STORAGE_KEY = 'treximo_avatar_config';
-const PRS_STORAGE_KEY = 'treximo_personal_records';
-const SHOES_STORAGE_KEY = 'treximo_shoes_v1';
-const THEME_STORAGE_KEY = 'treximo_theme_v2';
+const AVATAR_STORAGE_KEY = 'trexo_avatar_config';
+const PRS_STORAGE_KEY = 'trexo_personal_records';
+const SHOES_STORAGE_KEY = 'trexo_shoes_v1';
+const THEME_STORAGE_KEY = 'trexo_theme_v2';
 
 export const AVATAR_ICONS = {
     initials: 'INICIAIS',
@@ -79,12 +79,45 @@ export function renderAvatarInto(el, config, userName = '') {
     const cfg = normalizeAvatar(config);
     const photoUrl = sanitizeAvatarUrl(cfg.photoUrl);
 
-    el.innerHTML = '';
+    const renderFallback = () => {
+        el.innerHTML = '';
+        el.style.backgroundColor = cfg.color;
+        el.style.color = '#FFFFFF';
+        el.style.borderColor = 'transparent';
+
+        if (cfg.icon === 'initials') {
+            const span = document.createElement('span');
+            span.className = 'avatar-initials';
+            span.textContent = getNameInitials(userName);
+            el.appendChild(span);
+            return;
+        }
+
+        el.innerHTML = AVATAR_ICONS[cfg.icon] || AVATAR_ICONS.runner;
+    };
+
     if (photoUrl) {
+        const existingImg = el.querySelector('img.avatar-photo-img');
+        if (
+            existingImg &&
+            existingImg.dataset.src === photoUrl &&
+            existingImg.complete &&
+            existingImg.naturalWidth > 0
+        ) {
+            return;
+        }
+
+        el.innerHTML = '';
         const img = document.createElement('img');
         img.className = 'avatar-photo-img';
+        img.referrerPolicy = 'no-referrer';
+        img.decoding = 'async';
+        img.dataset.src = photoUrl;
         img.src = photoUrl;
         img.alt = '';
+        img.onerror = () => {
+            renderFallback();
+        };
         el.appendChild(img);
         el.style.backgroundColor = 'var(--bg-card)';
         el.style.color = 'var(--text-main)';
@@ -92,19 +125,7 @@ export function renderAvatarInto(el, config, userName = '') {
         return;
     }
 
-    el.style.backgroundColor = cfg.color;
-    el.style.color = '#FFFFFF';
-    el.style.borderColor = 'transparent';
-
-    if (cfg.icon === 'initials') {
-        const span = document.createElement('span');
-        span.className = 'avatar-initials';
-        span.textContent = getNameInitials(userName);
-        el.appendChild(span);
-        return;
-    }
-
-    el.innerHTML = AVATAR_ICONS[cfg.icon] || AVATAR_ICONS.runner;
+    renderFallback();
 }
 
 function cropSquareAvatarFile(file) {
@@ -260,25 +281,25 @@ export function exportTrainingToIcs({ title, schedule_time, location, groupCode 
             .replace(/[-:]/g, '')
             .replace(/\.\d{3}Z$/, 'Z');
 
-    const safeTitle = String(title || 'TREINO TRÉXIMO').replace(/[\r\n,;]/g, ' ');
+    const safeTitle = String(title || 'TREINO TREXO').replace(/[\r\n,;]/g, ' ');
     const safeLocation = String(location || '').replace(/[\r\n,;]/g, ' ');
 
     const ics = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
-        'PRODID:-//treximo//Run Club//PT',
+        'PRODID:-//trexo//Run Club//PT',
         'BEGIN:VEVENT',
-        `UID:treximo-${Date.now()}@treximo.app`,
+        `UID:trexo-${Date.now()}@trexo.app`,
         `DTSTAMP:${toIcsDate(now)}`,
         `DTSTART:${toIcsDate(start)}`,
         `DTEND:${toIcsDate(end)}`,
-        `SUMMARY:${safeTitle} (${groupCode || 'tréximo'})`,
+        `SUMMARY:${safeTitle} (${groupCode || 'trexo'})`,
         `LOCATION:${safeLocation}`,
-        'DESCRIPTION:Treino de grupo organizado no tréximo. Faz check-in do teu ritmo na app!',
+        'DESCRIPTION:Treino de grupo organizado no trexo. Faz check-in do teu ritmo na app!',
         'BEGIN:VALARM',
         'TRIGGER:-PT30M',
         'ACTION:DISPLAY',
-        'DESCRIPTION:Treino tréximo começa em 30 minutos!',
+        'DESCRIPTION:Treino trexo começa em 30 minutos!',
         'END:VALARM',
         'END:VEVENT',
         'END:VCALENDAR'
@@ -288,7 +309,7 @@ export function exportTrainingToIcs({ title, schedule_time, location, groupCode 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `treximo-${(groupCode || 'treino').toLowerCase()}.ics`;
+    a.download = `trexo-${(groupCode || 'treino').toLowerCase()}.ics`;
     document.body.appendChild(a);
     a.click();
     a.remove();

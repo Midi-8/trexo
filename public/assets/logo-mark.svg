@@ -18,7 +18,7 @@
       <stop offset="0%" stop-color="#00E8B2" stop-opacity="0.95"/>
       <stop offset="100%" stop-color="#00E8B2" stop-opacity="0"/>
     </radialGradient>
-    <!-- Pure, clean bold italic T matching the Tréximo logo -->
+    <!-- Pure, clean bold italic T matching the Trexo logo -->
     <clipPath id="tGlyph">
       <path d="M114 78 L442 78 L424 162 L308 162 L248 434 L154 434 L214 162 L96 162 Z"/>
     </clipPath>

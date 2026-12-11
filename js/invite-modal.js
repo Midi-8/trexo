@@ -46,12 +46,12 @@ async function generateInviteStoryBlob(groupCode, inviteUrl) {
     drawGlow(540, 90, 560, 'rgba(0, 105, 248, 0.18)', 'rgba(0, 105, 248, 0)');
     drawGlow(900, 150, 560, 'rgba(0, 232, 178, 0.20)', 'rgba(0, 232, 178, 0)');
 
-    // Centered italic "Tréximo" wordmark with MIDI8 gradient on "T"
+    // Centered italic "Trexo" wordmark with MIDI8 gradient on "T"
     ctx.font = 'italic 800 108px Inter, sans-serif';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     const wT = ctx.measureText('T').width;
-    const wRest = ctx.measureText('réximo').width;
+    const wRest = ctx.measureText('rexo').width;
     const totalWordW = wT + wRest - 3;
     const startX = (width - totalWordW) / 2;
     const wordY = 230;
@@ -63,7 +63,7 @@ async function generateInviteStoryBlob(groupCode, inviteUrl) {
     ctx.fillStyle = tGrad;
     ctx.fillText('T', startX, wordY);
     ctx.fillStyle = '#0B0F17';
-    ctx.fillText('réximo', startX + wT - 3, wordY);
+    ctx.fillText('rexo', startX + wT - 3, wordY);
 
     // Subtitle
     ctx.textAlign = 'center';
@@ -224,8 +224,8 @@ export function createInviteModalController() {
             if (navigator.share) {
                 try {
                     await navigator.share({
-                        title: `Junta-te ao grupo ${currentGroupCode} no Tréximo`,
-                        text: `Entra no meu grupo de corrida (${currentGroupCode}) no Tréximo!`,
+                        title: `Junta-te ao grupo ${currentGroupCode} no Trexo`,
+                        text: `Entra no meu grupo de corrida (${currentGroupCode}) no Trexo!`,
                         url: currentInviteUrl
                     });
                     return;
@@ -248,13 +248,13 @@ export function createInviteModalController() {
                 const blob = await generateInviteStoryBlob(currentGroupCode, currentInviteUrl);
                 if (!blob) throw new Error('Falha ao gerar cartão.');
 
-                const fileName = `treximo-convite-${currentGroupCode.toLowerCase()}.png`;
+                const fileName = `trexo-convite-${currentGroupCode.toLowerCase()}.png`;
                 const file = new File([blob], fileName, { type: 'image/png' });
 
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     await navigator.share({
                         files: [file],
-                        title: `Convite Tréximo · ${currentGroupCode}`,
+                        title: `Convite Trexo · ${currentGroupCode}`,
                         text: `Aponta a câmara ou abre ${currentInviteUrl}`
                     });
                     showToast('Cartão guardado.', 2500, 'volt');

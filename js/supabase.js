@@ -3,13 +3,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { isNativeApp } from './services/nativeService.js';
 
-export const NATIVE_OAUTH_REDIRECT = 'pt.midi8.treximo://auth-callback';
+export const NATIVE_OAUTH_REDIRECT = 'pt.midi8.trexo://auth-callback';
 
 export const SUPABASE_URL =
     import.meta.env.VITE_SUPABASE_URL || 'https://uslkwgjhiokbveaegsbn.supabase.co';
 export const SUPABASE_KEY =
     import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_o8KSgp6Ij2Ia3llmsXGwLQ_jA14M8jS';
-export const GITHUB_PAGES_REDIRECT = 'https://midi-8.github.io/treximo/';
 export const REQUEST_TIMEOUT_MS = 8000;
 
 export function createSupabaseClient() {
@@ -23,9 +22,6 @@ export function createSupabaseClient() {
 export function getOAuthRedirectUrl() {
     if (isNativeApp()) {
         return NATIVE_OAUTH_REDIRECT;
-    }
-    if (window.location.hostname === 'midi-8.github.io') {
-        return GITHUB_PAGES_REDIRECT;
     }
     return `${window.location.origin}${window.location.pathname}`;
 }

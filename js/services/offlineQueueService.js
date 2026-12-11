@@ -1,7 +1,7 @@
 // Capacitor-ready Persistent Offline Upload Queue (IndexedDB)
 // Stores photo Blobs/DataURLs + BeReal telemetry when signal drops outdoors and auto-syncs on 'online'.
 
-const DB_NAME = 'treximo_offline_queue_db';
+const DB_NAME = 'trexo_offline_queue_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'pending_uploads';
 

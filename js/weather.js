@@ -1,6 +1,6 @@
 // Real Training Weather & Runner Gear Tip via Open-Meteo (free, no API key)
 
-const WEATHER_CACHE_PREFIX = 'treximo_weather_v1_';
+const WEATHER_CACHE_PREFIX = 'trexo_weather_v1_';
 const WEATHER_TTL_MS = 30 * 60 * 1000;
 const WEATHER_TIMEOUT_MS = 5000;
 

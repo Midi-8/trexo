@@ -1,6 +1,6 @@
 {
-  "appId": "pt.midi8.treximo",
-  "appName": "tréximo",
+  "appId": "pt.midi8.trexo",
+  "appName": "trexo",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

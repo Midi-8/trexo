@@ -43,8 +43,26 @@ import { initNativeAppLifecycle } from './services/nativeService.js';
 initTheme();
 registerServiceWorker();
 
-function purgeLegacyDemoStorage() {
+function migrateAndPurgeLegacyStorage() {
     try {
+        // Migra chaves antigas da marca anterior para trexo_* sem perder histórico/preferências
+        const migrations = [
+            ['treximo_avatar_config', 'trexo_avatar_config'],
+            ['treximo_personal_records', 'trexo_personal_records'],
+            ['treximo_shoes_v1', 'trexo_shoes_v1'],
+            ['treximo_theme_v2', 'trexo_theme_v2'],
+            ['treximo_completed_runs_count', 'trexo_completed_runs_count'],
+            ['treximo_run_history_v1', 'trexo_run_history_v1'],
+            ['treximo_photos_taken_count', 'trexo_photos_taken_count'],
+            ['treximo_post_meta_v1', 'trexo_post_meta_v1']
+        ];
+        migrations.forEach(([oldKey, newKey]) => {
+            const oldVal = localStorage.getItem(oldKey);
+            if (oldVal !== null && localStorage.getItem(newKey) === null) {
+                localStorage.setItem(newKey, oldVal);
+            }
+        });
+
         const keysToRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
@@ -59,13 +77,13 @@ function purgeLegacyDemoStorage() {
         }
         keysToRemove.forEach((k) => localStorage.removeItem(k));
 
-        const rawRuns = localStorage.getItem('treximo_run_history_v1');
+        const rawRuns = localStorage.getItem('trexo_run_history_v1');
         if (rawRuns) {
             const parsed = JSON.parse(rawRuns);
             if (Array.isArray(parsed)) {
                 const cleaned = parsed.filter((r) => !String(r?.id || '').startsWith('run-demo-'));
                 if (cleaned.length !== parsed.length) {
-                    localStorage.setItem('treximo_run_history_v1', JSON.stringify(cleaned));
+                    localStorage.setItem('trexo_run_history_v1', JSON.stringify(cleaned));
                 }
             }
         }
@@ -74,7 +92,7 @@ function purgeLegacyDemoStorage() {
     }
 }
 
-purgeLegacyDemoStorage();
+migrateAndPurgeLegacyStorage();
 
 function initApp() {
     const supabase = createSupabaseClient();
@@ -293,7 +311,7 @@ function initApp() {
             invalidateTabCache('home', 'group');
             revealController.setData({
                 photoUrl: latestGroupPhotoUrl,
-                tagText: `TRÉXIMO • ${getActiveGroupCode()}`,
+                tagText: `TREXO • ${getActiveGroupCode()}`,
                 distanceText: `${distanceKm.toFixed(2)} KM`,
                 paceText: `PACE MÉDIO: ${paceLabel}`,
                 routePoints: routePoints || []
@@ -317,7 +335,7 @@ function initApp() {
         onOpenRunStory: ({ distanceKm, paceLabel, routePoints }) => {
             revealController.setData({
                 photoUrl: latestGroupPhotoUrl,
-                tagText: `TRÉXIMO • ${getActiveGroupCode()}`,
+                tagText: `TREXO • ${getActiveGroupCode()}`,
                 distanceText: `${Number(distanceKm || 0).toFixed(2)} KM`,
                 paceText: `PACE MÉDIO: ${paceLabel || '05:15/KM'}`,
                 routePoints: routePoints || []
@@ -464,7 +482,7 @@ function initApp() {
             photoUrl: photoUrl || latestGroupPhotoUrl,
             tagText: challengeLabel
                 ? `${challengeLabel.toUpperCase()} · ${gCode}`
-                : `TRÉXIMO · ${gCode}`,
+                : `TREXO · ${gCode}`,
             distanceText: distText,
             paceText
         });
@@ -792,7 +810,7 @@ function initApp() {
     function resetCheckInButton() {
         currentSelectedPace = '';
         if (!homeInButton) return;
-        homeInButton.textContent = 'VOU';
+        homeInButton.textContent = 'TREXO?';
         homeInButton.classList.remove('checked-in');
         homeInButton.disabled = false;
     }
@@ -800,7 +818,7 @@ function initApp() {
     function setCheckedInState(pace = '') {
         if (pace) currentSelectedPace = pace;
         if (!homeInButton) return;
-        homeInButton.textContent = 'PRONTO';
+        homeInButton.textContent = 'TREXO!';
         homeInButton.classList.add('checked-in');
     }
 
@@ -2074,7 +2092,7 @@ function initApp() {
                 }
                 const groupParam = sanitizeGroupCode(parsed.searchParams.get('group') || '');
                 if (groupParam) {
-                    localStorage.setItem('treximo_pending_invite_group', groupParam);
+                    sessionStorage.setItem('trexo_pending_group_code', groupParam);
                 }
             } catch (err) {
                 console.warn('Deep link ignorado:', err);

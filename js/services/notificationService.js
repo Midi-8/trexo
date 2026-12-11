@@ -6,7 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
-const ANDROID_ALERT_CHANNEL_ID = 'treximo-bereal-alerts';
+const ANDROID_ALERT_CHANNEL_ID = 'trexo-bereal-alerts';
 let channelInitialized = false;
 
 async function ensureAndroidChannel() {
@@ -15,7 +15,7 @@ async function ensureAndroidChannel() {
     try {
         await LocalNotifications.createChannel({
             id: ANDROID_ALERT_CHANNEL_ID,
-            name: 'Alertas Tréximo',
+            name: 'Alertas Trexo',
             description: 'Desafios espontâneos e alertas durante a corrida',
             importance: 5,
             visibility: 1,
@@ -115,7 +115,7 @@ export const notificationService = {
         }
     },
 
-    notifyBeRealAlert({ title = 'Hora do Tréximo!', body = 'Tens 01:00 para cumprir o desafio.' } = {}) {
+    notifyBeRealAlert({ title = 'Hora do Trexo!', body = 'Tens 01:00 para cumprir o desafio.' } = {}) {
         this.vibrate([200, 90, 200, 90, 340]);
         this.playAlertChime([880, 1174.66, 1318.5]);
 
@@ -144,7 +144,7 @@ export const notificationService = {
             document.visibilityState === 'hidden'
         ) {
             try {
-                new Notification(title, { body, tag: 'treximo-bereal' });
+                new Notification(title, { body, tag: 'trexo-bereal' });
             } catch {
                 // Ignore Notification constructor restrictions on mobile browsers
             }

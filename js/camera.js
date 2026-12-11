@@ -71,7 +71,7 @@ export function createCameraController({
     function renderSessionHeader() {
         if (camMissionTitleEl) {
             camMissionTitleEl.textContent = sessionFromActiveRun
-                ? 'HORA DO TRÉXIMO'
+                ? 'HORA DO TREXO'
                 : 'MOMENTO DO GRUPO';
         }
         if (camMissionTextEl) {

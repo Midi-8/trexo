@@ -85,7 +85,7 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
 
-    // Top italic wordmark "Tréximo" with MIDI8 multicolor fade on "T"
+    // Top italic wordmark "Trexo" with MIDI8 multicolor fade on "T"
     ctx.font = 'italic 800 66px Inter, sans-serif';
     ctx.textBaseline = 'top';
     const xLogo = 72;
@@ -98,7 +98,7 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     ctx.fillStyle = tGrad;
     ctx.fillText('T', xLogo, yLogo);
     ctx.fillStyle = '#FAFAF9';
-    ctx.fillText('réximo', xLogo + wT - 2, yLogo);
+    ctx.fillText('rexo', xLogo + wT - 2, yLogo);
 
     // Strava-style glowing Volt GPS route trace in the center stage if present
     if (Array.isArray(routePoints) && routePoints.length >= 2) {
@@ -157,7 +157,7 @@ export function createRevealController({ onBack }) {
 
     let currentRevealData = {
         photoUrl: '',
-        tagText: 'TRÉXIMO',
+        tagText: 'TREXO',
         distanceText: '',
         paceText: '',
         routePoints: []
@@ -167,7 +167,7 @@ export function createRevealController({ onBack }) {
         const safePhotoUrl = sanitizePhotoUrl(photoUrl);
         currentRevealData = {
             photoUrl: safePhotoUrl,
-            tagText: tagText || 'TRÉXIMO',
+            tagText: tagText || 'TREXO',
             distanceText: distanceText || 'TREINO CONCLUÍDO',
             paceText: paceText || '',
             routePoints: Array.isArray(routePoints) ? routePoints : []
@@ -225,12 +225,12 @@ export function createRevealController({ onBack }) {
                 const blob = await generateStoryBlob(currentRevealData);
                 if (!blob) throw new Error('Falha ao gerar imagem.');
 
-                const file = new File([blob], 'treximo-story.png', { type: 'image/png' });
+                const file = new File([blob], 'trexo-story.png', { type: 'image/png' });
 
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     await navigator.share({
                         files: [file],
-                        title: 'tréximo',
+                        title: 'trexo',
                         text: currentRevealData.tagText
                     });
                     showToast('Story partilhada.', 2600, 'volt');
@@ -240,7 +240,7 @@ export function createRevealController({ onBack }) {
                 const blobUrl = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = blobUrl;
-                a.download = 'treximo-story.png';
+                a.download = 'trexo-story.png';
                 document.body.appendChild(a);
                 a.click();
                 a.remove();

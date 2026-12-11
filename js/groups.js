@@ -2,7 +2,7 @@
 
 import { showToast } from './ui.js';
 
-const INVITE_STORAGE_KEY = 'treximo_pending_group_code';
+const INVITE_STORAGE_KEY = 'trexo_pending_group_code';
 
 export function isGroupOwnerRole(role) {
     return role === 'owner' || role === 'captain';
@@ -71,8 +71,8 @@ export async function shareGroupInvite(groupCode) {
 
     const inviteUrl = buildInviteLink(clean);
     const shareData = {
-        title: `Junta-te ao grupo ${clean} no tréximo`,
-        text: `Entra no meu grupo de corrida (${clean}) no tréximo!`,
+        title: `Junta-te ao grupo ${clean} no trexo`,
+        text: `Entra no meu grupo de corrida (${clean}) no trexo!`,
         url: inviteUrl
     };
 

@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "pt.midi8.treximo"
+    namespace = "pt.midi8.trexo"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "pt.midi8.treximo"
+        applicationId "pt.midi8.trexo"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"
