@@ -88,6 +88,7 @@ function initApp() {
     const adminGroupBadge = document.getElementById('adminGroupBadge');
     const adminInviteBtn = document.getElementById('adminInviteBtn');
     const adminTriggerBtn = document.getElementById('adminTriggerBtn');
+    const homeCameraBtn = document.getElementById('homeCameraBtn');
     const inviteNoticeBanner = document.getElementById('inviteNoticeBanner');
     const homeInButton = document.getElementById('homeInButton');
     const homePaceModal = document.getElementById('homePaceModal');
@@ -788,7 +789,13 @@ function initApp() {
         });
     }
 
-    // --- DEV TRIGGER ROUTING ---
+    // --- CAMERA SHORTCUT & DEV TRIGGER ROUTING ---
+    if (homeCameraBtn) {
+        homeCameraBtn.addEventListener('click', () => {
+            openCameraFlow();
+        });
+    }
+
     if (devTriggerBtn && isDevMode()) {
         devTriggerBtn.classList.remove('hidden');
         devTriggerBtn.addEventListener('click', () => {
