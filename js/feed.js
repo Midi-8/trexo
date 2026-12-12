@@ -1,10 +1,27 @@
 // Real FY Feed Controller (Supabase posts, post_likes, post_comments + BeReal Telemetry Stamp + Offline Pending Cards)
 
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
-import { showToast } from './ui.js';
+import { showToast, updateOfflineSyncBadge } from './ui.js';
 import { offlineQueueService } from './services/offlineQueueService.js';
+import { notificationService } from './services/notificationService.js';
 
 const LOCAL_POST_META_KEY = 'trexo_post_meta_v1';
+
+function sanitizeMediaUrl(raw) {
+    const url = String(raw || '').trim();
+    if (!url) return '';
+    if (/^(https?:\/\/|data:image\/(jpeg|jpg|png|webp);base64,)/i.test(url)) {
+        return url;
+    }
+    return '';
+}
+
+function extractStoragePathFromPublicUrl(photoUrl) {
+    const marker = '/storage/v1/object/public/treximo-photos/';
+    const idx = String(photoUrl || '').indexOf(marker);
+    if (idx < 0) return '';
+    return decodeURIComponent(photoUrl.slice(idx + marker.length).split('?')[0]);
+}
 
 function readLocalPostMeta() {
     try {
@@ -60,6 +77,8 @@ export function createFeedController({
     onOpenReveal
 }) {
     const feedScroller = document.getElementById('feedScroller');
+    const feedFilterGroupBtn = document.getElementById('feedFilterGroupBtn');
+    const feedFilterAllBtn = document.getElementById('feedFilterAllBtn');
     const commentsOverlay = document.getElementById('feedCommentsOverlay');
     const commentsModal = document.getElementById('feedCommentsModal');
     const commentsListEl = document.getElementById('feedCommentsList');
@@ -73,6 +92,25 @@ export function createFeedController({
     let commentsMap = {};
     let activeCommentPost = null;
     let activeCommentCountEl = null;
+    let feedScope = 'all'; // 'all' | 'group'
+    let loadSeq = 0;
+
+    function setFeedScope(nextScope) {
+        feedScope = nextScope === 'group' ? 'group' : 'all';
+        if (feedFilterAllBtn) {
+            feedFilterAllBtn.classList.toggle('is-active', feedScope === 'all');
+            feedFilterAllBtn.setAttribute('aria-pressed', String(feedScope === 'all'));
+        }
+        if (feedFilterGroupBtn) {
+            feedFilterGroupBtn.classList.toggle('is-active', feedScope === 'group');
+            feedFilterGroupBtn.setAttribute('aria-pressed', String(feedScope === 'group'));
+        }
+        notificationService.impact('light');
+        renderCurrentScope();
+    }
+
+    if (feedFilterAllBtn) feedFilterAllBtn.addEventListener('click', () => setFeedScope('all'));
+    if (feedFilterGroupBtn) feedFilterGroupBtn.addEventListener('click', () => setFeedScope('group'));
 
     function closeComments() {
         if (commentsModal) commentsModal.classList.remove('is-open');
@@ -149,7 +187,9 @@ export function createFeedController({
 
                 if (!error && Array.isArray(data)) {
                     commentsMap[post.id] = data;
-                    renderCommentsList(data);
+                    if (activeCommentPost?.id === post.id) {
+                        renderCommentsList(data);
+                    }
                     if (countEl) countEl.textContent = String(data.length);
                 }
             } catch (err) {
@@ -200,8 +240,7 @@ export function createFeedController({
         });
     }
 
-    function enrichPostWithLocalMeta(post) {
-        const metaMap = readLocalPostMeta();
+    function enrichPostWithLocalMeta(post, metaMap = readLocalPostMeta()) {
         const fallback = metaMap[post.photo_url] || {};
         return {
             ...post,
@@ -211,12 +250,65 @@ export function createFeedController({
         };
     }
 
+    function renderCurrentScope() {
+        const gCode = getActiveGroupCode();
+        const visible =
+            feedScope === 'group' && gCode && gCode !== 'NO_GROUP'
+                ? postsCache.filter((p) => p.group_code === gCode)
+                : postsCache;
+        renderVisiblePosts(visible);
+    }
+
     function renderPosts(posts) {
+        const metaMap = readLocalPostMeta();
+        postsCache = (posts || []).map((p) => enrichPostWithLocalMeta(p, metaMap));
+        renderCurrentScope();
+    }
+
+    async function deleteOwnPost(post) {
+        const ok = window.confirm('Apagar esta foto do feed?');
+        if (!ok) return;
+
+        if (post.isPendingSync) {
+            await offlineQueueService.remove(post.id);
+            const remaining = await offlineQueueService.getCount();
+            updateOfflineSyncBadge(remaining, { syncing: false });
+            postsCache = postsCache.filter((p) => p.id !== post.id);
+            renderCurrentScope();
+            showToast('Foto removida da fila.', 2200, 'light');
+            return;
+        }
+
+        if (!supabase) return;
+        try {
+            const { error } = await withTimeout(
+                supabase.from('posts').delete().eq('id', post.id),
+                REQUEST_TIMEOUT_MS,
+                'Timeout ao apagar foto.'
+            );
+            if (error) throw error;
+
+            // Best-effort cleanup of own photo object in Supabase Storage
+            const user = getCurrentUser();
+            const storagePath = extractStoragePathFromPublicUrl(post.photo_url);
+            if (user?.id && storagePath && storagePath.startsWith(`${user.id}/`)) {
+                supabase.storage.from('treximo-photos').remove([storagePath]).catch(() => {});
+            }
+
+            postsCache = postsCache.filter((p) => p.id !== post.id);
+            renderCurrentScope();
+            showToast('Foto apagada.', 2200, 'light');
+        } catch (err) {
+            console.error('Erro ao apagar foto:', err);
+            showToast('Não foi possível apagar a foto.', 2800, 'error');
+        }
+    }
+
+    function renderVisiblePosts(list) {
         if (!feedScroller) return;
-        postsCache = (posts || []).map(enrichPostWithLocalMeta);
         feedScroller.innerHTML = '';
 
-        if (postsCache.length === 0) {
+        if (!list || list.length === 0) {
             const emptyWrap = document.createElement('div');
             emptyWrap.className = 'feed-empty-state';
 
@@ -227,16 +319,23 @@ export function createFeedController({
             const desc = document.createElement('p');
             desc.className = 'feed-empty-text';
             desc.textContent =
-                'Ainda não há fotos publicadas. Inicia uma corrida ou tira a primeira foto do grupo.';
+                feedScope === 'group'
+                    ? 'Ainda não há fotos no teu grupo. Tira a primeira no próximo treino.'
+                    : 'Ainda não há fotos publicadas. Inicia uma corrida ou tira a primeira foto do grupo.';
 
             emptyWrap.append(title, desc);
             feedScroller.appendChild(emptyWrap);
             return;
         }
 
-        postsCache.forEach((post, index) => {
+        const currentUser = getCurrentUser();
+
+        list.forEach((post, index) => {
             const isLiked = likedIds.has(post.id);
             const postComments = commentsMap[post.id] || [];
+            const canDelete = Boolean(
+                post.isPendingSync || (currentUser?.id && post.author_id && post.author_id === currentUser.id)
+            );
 
             const article = document.createElement('article');
             article.className = 'feed-post';
@@ -244,11 +343,34 @@ export function createFeedController({
 
             const bgImg = document.createElement('img');
             bgImg.className = 'feed-post-img';
-            bgImg.src = post.photo_url;
+            const safePhotoUrl = sanitizeMediaUrl(post.photo_url);
+            if (safePhotoUrl) bgImg.src = safePhotoUrl;
             bgImg.alt = `Foto de ${post.club_name || post.group_code || 'trexo'}`;
             bgImg.decoding = 'async';
             bgImg.loading = index === 0 ? 'eager' : 'lazy';
             if (index === 0) bgImg.fetchPriority = 'high';
+
+            const burstIcon = document.createElement('div');
+            burstIcon.className = 'feed-doubletap-burst';
+            burstIcon.setAttribute('aria-hidden', 'true');
+            burstIcon.innerHTML = `<svg viewBox="0 0 24 24" width="64" height="64" fill="currentColor"><path d="M12 2c.3 3.2-1.8 5.2-3.4 6.8C7.2 10.2 6 11.6 6 14a6 6 0 0 0 12 0c0-3.7-2.2-7.1-6-12z"/></svg>`;
+
+            let lastTapTs = 0;
+            bgImg.addEventListener('click', () => {
+                const now = Date.now();
+                if (now - lastTapTs < 320) {
+                    lastTapTs = 0;
+                    burstIcon.classList.remove('is-bursting');
+                    void burstIcon.offsetWidth;
+                    burstIcon.classList.add('is-bursting');
+                    notificationService.impact('light');
+                    if (!likedIds.has(post.id)) {
+                        toggleLike(post, likeBtn, likeIcon, likeCount);
+                    }
+                } else {
+                    lastTapTs = now;
+                }
+            });
 
             const gradient = document.createElement('div');
             gradient.className = 'feed-gradient';
@@ -358,7 +480,18 @@ export function createFeedController({
             });
 
             reactions.append(likeBtn, commentBtn, shareBtn);
-            article.append(bgImg, gradient, clubInfo);
+
+            if (canDelete) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'feed-action btn-delete';
+                delBtn.setAttribute('aria-label', 'Apagar foto');
+                delBtn.innerHTML = `<span class="feed-icon feed-icon-delete"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></span>`;
+                delBtn.addEventListener('click', () => deleteOwnPost(post));
+                reactions.appendChild(delBtn);
+            }
+
+            article.append(bgImg, burstIcon, gradient, clubInfo);
             if (statusStack.childElementCount > 0) {
                 article.appendChild(statusStack);
             }
@@ -377,6 +510,7 @@ export function createFeedController({
 
         const wasLiked = likedIds.has(post.id);
         const nextLiked = !wasLiked;
+        if (nextLiked) notificationService.impact('light');
         const prevCount = Number(post.likes_count) || 0;
         const nextCount = nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1);
 
@@ -436,7 +570,9 @@ export function createFeedController({
     }
 
     async function load() {
+        const myLoadSeq = ++loadSeq;
         const pendingCards = await getPendingAsFeedCards();
+        if (myLoadSeq !== loadSeq) return;
 
         if (!supabase) {
             renderPosts(pendingCards);
@@ -445,9 +581,9 @@ export function createFeedController({
 
         try {
             const fullSelect =
-                'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, challenge_prompt, is_late, late_by_sec, captured_at, likes_count, created_at';
+                'id, author_id, group_code, author_name, club_name, photo_url, distance_km, pace_label, challenge_prompt, is_late, late_by_sec, captured_at, likes_count, created_at';
             const legacySelect =
-                'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at';
+                'id, author_id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at';
 
             let res = await withTimeout(
                 supabase
@@ -472,6 +608,8 @@ export function createFeedController({
                 );
             }
 
+            if (myLoadSeq !== loadSeq) return;
+
             const { data: posts, error } = res;
             if (error || !Array.isArray(posts) || posts.length === 0) {
                 renderPosts(pendingCards);
@@ -483,7 +621,11 @@ export function createFeedController({
 
             const [likesRes, commentsRes] = await Promise.allSettled([
                 user
-                    ? supabase.from('post_likes').select('post_id').eq('user_id', user.id)
+                    ? supabase
+                          .from('post_likes')
+                          .select('post_id')
+                          .eq('user_id', user.id)
+                          .in('post_id', postIds)
                     : Promise.resolve({ data: [] }),
                 supabase
                     .from('post_comments')
@@ -491,6 +633,8 @@ export function createFeedController({
                     .in('post_id', postIds)
                     .order('created_at', { ascending: true })
             ]);
+
+            if (myLoadSeq !== loadSeq) return;
 
             if (likesRes.status === 'fulfilled' && Array.isArray(likesRes.value?.data)) {
                 likedIds = new Set(likesRes.value.data.map((l) => l.post_id));
@@ -512,6 +656,7 @@ export function createFeedController({
 
             renderPosts([...pendingCards, ...posts]);
         } catch (err) {
+            if (myLoadSeq !== loadSeq) return;
             console.error('Erro ao carregar o Feed:', err);
             renderPosts(pendingCards);
         }
@@ -559,9 +704,9 @@ export function createFeedController({
         };
 
         const fullSelect =
-            'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, challenge_prompt, is_late, late_by_sec, captured_at, likes_count, created_at';
+            'id, author_id, group_code, author_name, club_name, photo_url, distance_km, pace_label, challenge_prompt, is_late, late_by_sec, captured_at, likes_count, created_at';
         const legacySelect =
-            'id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at';
+            'id, author_id, group_code, author_name, club_name, photo_url, distance_km, pace_label, likes_count, created_at';
 
         let res = await withTimeout(
             supabase.from('posts').insert([extendedRow]).select(fullSelect).single(),

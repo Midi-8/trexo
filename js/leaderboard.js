@@ -2,6 +2,7 @@
 
 import { isGroupAdminRole } from './groups.js';
 import { getCompletedRunsCount } from './run.js';
+import { notificationService } from './services/notificationService.js';
 
 const PHOTO_COUNT_KEY = 'trexo_photos_taken_count';
 
@@ -46,9 +47,47 @@ export function createLeaderboardController({
     const groupLabelEl = document.getElementById('leaderboardGroupLabel');
     const badgesGridEl = document.getElementById('leaderboardBadgesGrid');
     const rankingListEl = document.getElementById('leaderboardList');
+    const headingEl = document.getElementById('leaderboardHeading');
+    const tabCheckinsBtn = document.getElementById('lbTabCheckinsBtn');
+    const tabKmBtn = document.getElementById('lbTabKmBtn');
+
+    let activeTab = 'checkins';
+    let cachedCheckins = [];
+    let cachedKmRanked = [];
 
     if (backBtn) {
         backBtn.addEventListener('click', onBack);
+    }
+
+    function setActiveTab(tab, { withHaptic = false } = {}) {
+        activeTab = tab === 'km' ? 'km' : 'checkins';
+        const isCheckins = activeTab === 'checkins';
+        if (tabCheckinsBtn) {
+            tabCheckinsBtn.classList.toggle('is-active', isCheckins);
+            tabCheckinsBtn.setAttribute('aria-selected', String(isCheckins));
+        }
+        if (tabKmBtn) {
+            tabKmBtn.classList.toggle('is-active', !isCheckins);
+            tabKmBtn.setAttribute('aria-selected', String(!isCheckins));
+        }
+        if (headingEl) {
+            headingEl.textContent = isCheckins ? 'RANKING DE PRESENÇAS' : 'KM DESTE MÊS';
+        }
+        if (withHaptic) {
+            notificationService.impact('light');
+        }
+        if (isCheckins) {
+            renderRanking(cachedCheckins);
+        } else {
+            renderKmRanking(cachedKmRanked);
+        }
+    }
+
+    if (tabCheckinsBtn) {
+        tabCheckinsBtn.addEventListener('click', () => setActiveTab('checkins', { withHaptic: true }));
+    }
+    if (tabKmBtn) {
+        tabKmBtn.addEventListener('click', () => setActiveTab('km', { withHaptic: true }));
     }
 
     function renderBadges(checkins) {
@@ -178,25 +217,127 @@ export function createLeaderboardController({
         });
     }
 
+    function renderKmRanking(kmRanked) {
+        if (!rankingListEl) return;
+        const uName = getActiveUserName();
+        const myId = getCurrentProfile()?.id || '';
+
+        rankingListEl.innerHTML = '';
+        if (!Array.isArray(kmRanked) || kmRanked.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'leaderboard-empty';
+            empty.textContent = 'Ainda sem corridas GPS registadas este mês neste grupo.';
+            rankingListEl.appendChild(empty);
+            return;
+        }
+
+        kmRanked.forEach((athlete, idx) => {
+            const row = document.createElement('div');
+            const isSelf = (myId && athlete.userId === myId) || athlete.name === uName;
+            row.className = `rank-row${idx === 0 ? ' is-first' : ''}${isSelf ? ' is-self' : ''}`;
+
+            const pos = document.createElement('div');
+            pos.className = 'rank-pos';
+            pos.textContent = `#${idx + 1}`;
+
+            const avatar = document.createElement('div');
+            avatar.className = 'rank-avatar';
+            avatar.textContent = getInitials(athlete.name);
+
+            const info = document.createElement('div');
+            info.className = 'rank-info';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'rank-name';
+            nameEl.textContent = isSelf ? `${athlete.name} (Tu)` : athlete.name;
+
+            const subEl = document.createElement('div');
+            subEl.className = 'rank-pace';
+            subEl.textContent =
+                athlete.runsCount === 1 ? '1 corrida este mês' : `${athlete.runsCount} corridas este mês`;
+
+            info.append(nameEl, subEl);
+
+            const score = document.createElement('div');
+            score.className = 'rank-score';
+            score.textContent = `${athlete.km.toFixed(1)} km`;
+
+            row.append(pos, avatar, info, score);
+            rankingListEl.appendChild(row);
+        });
+    }
+
     async function load() {
         const gCode = getActiveGroupCode();
         if (groupLabelEl) groupLabelEl.textContent = `GRUPO ${gCode}`;
 
         let rows = [];
+        let monthlyRuns = [];
+        let members = [];
+
         if (supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from('checkins')
-                    .select('name, pace')
-                    .eq('group_code', gCode);
-                if (!error && Array.isArray(data)) rows = data;
-            } catch (err) {
-                console.error('Erro ao carregar ranking:', err);
+            const now = new Date();
+            const monthStartIso = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+
+            const [checkinsRes, runsRes, membersRes] = await Promise.allSettled([
+                supabase.from('checkins').select('name, pace').eq('group_code', gCode),
+                supabase
+                    .from('runs')
+                    .select('user_id, distance_km, created_at')
+                    .eq('group_code', gCode)
+                    .gte('created_at', monthStartIso),
+                supabase.rpc('get_group_members')
+            ]);
+
+            if (
+                checkinsRes.status === 'fulfilled' &&
+                !checkinsRes.value.error &&
+                Array.isArray(checkinsRes.value.data)
+            ) {
+                rows = checkinsRes.value.data;
+            }
+            if (
+                runsRes.status === 'fulfilled' &&
+                !runsRes.value.error &&
+                Array.isArray(runsRes.value.data)
+            ) {
+                monthlyRuns = runsRes.value.data;
+            }
+            if (
+                membersRes.status === 'fulfilled' &&
+                !membersRes.value.error &&
+                Array.isArray(membersRes.value.data)
+            ) {
+                members = membersRes.value.data;
             }
         }
 
+        const nameByUserId = new Map();
+        members.forEach((m) => {
+            if (m?.id) nameByUserId.set(m.id, m.full_name || 'Atleta');
+        });
+        const myProfile = getCurrentProfile();
+        if (myProfile?.id && !nameByUserId.has(myProfile.id)) {
+            nameByUserId.set(myProfile.id, getActiveUserName());
+        }
+
+        const kmMap = new Map();
+        monthlyRuns.forEach((r) => {
+            const km = Number(r?.distance_km) || 0;
+            if (km <= 0) return;
+            const uid = r.user_id || 'unknown';
+            const name = nameByUserId.get(uid) || 'Atleta';
+            const prev = kmMap.get(uid) || { userId: uid, name, km: 0, runsCount: 0 };
+            prev.km += km;
+            prev.runsCount += 1;
+            kmMap.set(uid, prev);
+        });
+
+        cachedCheckins = rows;
+        cachedKmRanked = [...kmMap.values()].sort((a, b) => b.km - a.km);
+
         renderBadges(rows);
-        renderRanking(rows);
+        setActiveTab(activeTab, { withHaptic: false });
     }
 
     return { load };

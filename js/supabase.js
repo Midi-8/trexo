@@ -26,6 +26,29 @@ export function getOAuthRedirectUrl() {
     return `${window.location.origin}${window.location.pathname}`;
 }
 
+export async function checkOAuthProviderEnabled(provider) {
+    if (!SUPABASE_URL || !SUPABASE_KEY || !provider) return null;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+    try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+            method: 'GET',
+            headers: { apikey: SUPABASE_KEY },
+            signal: controller?.signal
+        });
+        if (!res.ok) return null;
+        const json = await res.json();
+        if (json?.external && typeof json.external[provider] === 'boolean') {
+            return json.external[provider];
+        }
+        return null;
+    } catch {
+        return null;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 export function withTimeout(
     promise,
     ms = REQUEST_TIMEOUT_MS,

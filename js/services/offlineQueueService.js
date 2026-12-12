@@ -4,10 +4,15 @@
 const DB_NAME = 'trexo_offline_queue_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'pending_uploads';
+const MAX_AUTO_RETRY_ATTEMPTS = 8;
+
+let cachedDbPromise = null;
 
 function openDb() {
-    return new Promise((resolve, reject) => {
+    if (cachedDbPromise) return cachedDbPromise;
+    cachedDbPromise = new Promise((resolve, reject) => {
         if (typeof indexedDB === 'undefined') {
+            cachedDbPromise = null;
             reject(new Error('IndexedDB indisponível neste browser.'));
             return;
         }
@@ -19,9 +24,23 @@ function openDb() {
                 store.createIndex('createdAt', 'createdAt', { unique: false });
             }
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error || new Error('Erro ao abrir IndexedDB.'));
+        req.onsuccess = () => {
+            const db = req.result;
+            db.onclose = () => {
+                cachedDbPromise = null;
+            };
+            db.onversionchange = () => {
+                db.close();
+                cachedDbPromise = null;
+            };
+            resolve(db);
+        };
+        req.onerror = () => {
+            cachedDbPromise = null;
+            reject(req.error || new Error('Erro ao abrir IndexedDB.'));
+        };
     });
+    return cachedDbPromise;
 }
 
 async function runTx(mode, fn) {
@@ -37,12 +56,13 @@ async function runTx(mode, fn) {
             return;
         }
         tx.oncomplete = () => {
-            db.close();
             resolve(result?.result ?? result);
         };
         tx.onerror = () => {
-            db.close();
             reject(tx.error || new Error('Erro na transação IndexedDB.'));
+        };
+        tx.onabort = () => {
+            reject(tx.error || new Error('Transação IndexedDB cancelada.'));
         };
     });
 }
@@ -80,8 +100,12 @@ export const offlineQueueService = {
     },
 
     async getCount() {
-        const items = await this.getAll();
-        return items.length;
+        try {
+            const count = await runTx('readonly', (store) => store.count());
+            return Number(count) || 0;
+        } catch {
+            return 0;
+        }
     },
 
     async remove(id) {
@@ -90,16 +114,20 @@ export const offlineQueueService = {
     },
 
     async update(id, patch) {
-        const items = await this.getAll();
-        const existing = items.find((i) => i.id === id);
-        if (!existing) return null;
-        const next = { ...existing, ...patch };
-        await runTx('readwrite', (store) => store.put(next));
-        return next;
+        if (!id) return null;
+        try {
+            const existing = await runTx('readonly', (store) => store.get(id));
+            if (!existing) return null;
+            const next = { ...existing, ...patch };
+            await runTx('readwrite', (store) => store.put(next));
+            return next;
+        } catch {
+            return null;
+        }
     },
 
     /**
-     * Drains all queued uploads sequentially using the provided async uploader function.
+     * Drains queued uploads sequentially using the provided async uploader function.
      */
     async flush(uploaderFn, { onItemSynced, onQueueChange } = {}) {
         if (isFlushing || !this.isOnline() || typeof uploaderFn !== 'function') {
@@ -116,6 +144,7 @@ export const offlineQueueService = {
 
             for (const item of ordered) {
                 if (!this.isOnline()) break;
+                if ((Number(item.attempts) || 0) >= MAX_AUTO_RETRY_ATTEMPTS) continue;
                 try {
                     const result = await uploaderFn(item);
                     await this.remove(item.id);
@@ -124,7 +153,7 @@ export const offlineQueueService = {
                 } catch (err) {
                     console.warn('Falha ao sincronizar item da fila offline:', item.id, err);
                     await this.update(item.id, {
-                        attempts: (item.attempts || 0) + 1,
+                        attempts: (Number(item.attempts) || 0) + 1,
                         lastError: err?.message || 'Erro de rede'
                     });
                 }

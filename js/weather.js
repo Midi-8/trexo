@@ -128,54 +128,73 @@ function getTargetHourPrefix(scheduleTime) {
     return `${yyyy}-${mm}-${dd}T${hh}:00`;
 }
 
-export async function fetchTrainingWeather({ location, scheduleTime }) {
+const inFlightWeather = new Map();
+
+export async function fetchTrainingWeather({ location, scheduleTime, lat = null, lng = null }) {
     const loc = String(location || '').trim();
-    if (!loc) return null;
+    const numLat = lat != null ? Number(lat) : NaN;
+    const numLng = lng != null ? Number(lng) : NaN;
+    const hasCoords = Number.isFinite(numLat) && Number.isFinite(numLng);
+    if (!loc && !hasCoords) return null;
 
     const timeKey = String(scheduleTime || '').trim();
-    const cacheKey = `${WEATHER_CACHE_PREFIX}${loc.toLowerCase()}|${timeKey.toLowerCase()}`;
+    const locKey = hasCoords ? `${numLat.toFixed(3)},${numLng.toFixed(3)}` : loc.toLowerCase();
+    const cacheKey = `${WEATHER_CACHE_PREFIX}${locKey}|${timeKey.toLowerCase()}`;
     const cached = readWeatherCache(cacheKey);
     if (cached) return cached;
 
-    try {
-        const geo = await geocodeLocation(loc);
-        if (!geo) return null;
-
-        const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_days=2&timezone=auto`;
-        const forecast = await fetchJsonWithTimeout(forecastUrl);
-        const hourly = forecast?.hourly;
-        if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) {
-            return null;
-        }
-
-        const targetPrefix = getTargetHourPrefix(timeKey);
-        let idx = hourly.time.indexOf(targetPrefix);
-        if (idx === -1) {
-            const targetHourOnly = targetPrefix.slice(11, 13);
-            idx = hourly.time.findIndex((t) => t.slice(11, 13) === targetHourOnly);
-        }
-        if (idx === -1) idx = 0;
-
-        const tempC = Math.round(Number(hourly.temperature_2m?.[idx]) || 0);
-        const rainProb = Math.round(Number(hourly.precipitation_probability?.[idx]) || 0);
-        const windKmh = Math.round(Number(hourly.wind_speed_10m?.[idx]) || 0);
-        const weatherCode = Number(hourly.weather_code?.[idx]) || 0;
-
-        const { condition } = mapWeatherCode(weatherCode);
-        const gearTip = getGearTip({ tempC, rainProb, windKmh, weatherCode });
-
-        const result = {
-            tempC,
-            rainProb,
-            windKmh,
-            condition,
-            gearTip,
-            resolvedPlace: geo.resolvedPlace
-        };
-
-        writeWeatherCache(cacheKey, result);
-        return result;
-    } catch {
-        return null;
+    if (inFlightWeather.has(cacheKey)) {
+        return inFlightWeather.get(cacheKey);
     }
+
+    const promise = (async () => {
+        try {
+            const geo = hasCoords
+                ? { lat: numLat, lon: numLng, resolvedPlace: loc || 'Localização GPS' }
+                : await geocodeLocation(loc);
+            if (!geo) return null;
+
+            const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_days=2&timezone=auto`;
+            const forecast = await fetchJsonWithTimeout(forecastUrl);
+            const hourly = forecast?.hourly;
+            if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) {
+                return null;
+            }
+
+            const targetPrefix = getTargetHourPrefix(timeKey);
+            let idx = hourly.time.indexOf(targetPrefix);
+            if (idx === -1) {
+                const targetHourOnly = targetPrefix.slice(11, 13);
+                idx = hourly.time.findIndex((t) => t.slice(11, 13) === targetHourOnly);
+            }
+            if (idx === -1) idx = 0;
+
+            const tempC = Math.round(Number(hourly.temperature_2m?.[idx]) || 0);
+            const rainProb = Math.round(Number(hourly.precipitation_probability?.[idx]) || 0);
+            const windKmh = Math.round(Number(hourly.wind_speed_10m?.[idx]) || 0);
+            const weatherCode = Number(hourly.weather_code?.[idx]) || 0;
+
+            const { condition } = mapWeatherCode(weatherCode);
+            const gearTip = getGearTip({ tempC, rainProb, windKmh, weatherCode });
+
+            const result = {
+                tempC,
+                rainProb,
+                windKmh,
+                condition,
+                gearTip,
+                resolvedPlace: geo.resolvedPlace
+            };
+
+            writeWeatherCache(cacheKey, result);
+            return result;
+        } catch {
+            return null;
+        } finally {
+            inFlightWeather.delete(cacheKey);
+        }
+    })();
+
+    inFlightWeather.set(cacheKey, promise);
+    return promise;
 }

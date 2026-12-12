@@ -60,3 +60,46 @@ export function registerServiceWorker() {
         });
     });
 }
+
+/**
+ * Syncs CSS --app-height & --keyboard-offset with window.visualViewport
+ * so fixed views, bottom sheets, and chat composers stay cleanly above iOS/Android soft keyboards.
+ */
+export function initVisualViewportSync() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const root = document.documentElement;
+
+    const syncViewport = () => {
+        const vv = window.visualViewport;
+        if (!vv) {
+            root.style.setProperty('--app-height', `${window.innerHeight}px`);
+            root.style.setProperty('--keyboard-offset', '0px');
+            return;
+        }
+        const height = Math.round(vv.height);
+        const keyboardOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        root.style.setProperty('--app-height', `${height}px`);
+        root.style.setProperty('--keyboard-offset', `${keyboardOffset}px`);
+        root.classList.toggle('is-keyboard-open', keyboardOffset > 110);
+    };
+
+    syncViewport();
+
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncViewport);
+        window.visualViewport.addEventListener('scroll', syncViewport);
+    }
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
+
+    // Keep focused inputs gently visible inside scrollable panels when soft keyboard slides up
+    document.addEventListener('focusin', (e) => {
+        const el = e.target;
+        if (!el || !el.matches('input, textarea, select')) return;
+        setTimeout(() => {
+            if (document.activeElement === el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        }, 220);
+    });
+}

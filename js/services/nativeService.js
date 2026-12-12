@@ -33,17 +33,14 @@ function loadStatusBar() {
     return statusBarModPromise;
 }
 
-export async function syncNativeStatusBar(theme) {
+export async function syncNativeStatusBar() {
     if (!isNativeApp()) return;
     const mod = await loadStatusBar();
     if (!mod?.StatusBar) return;
-    const isDark = theme === 'dark';
     try {
-        await mod.StatusBar.setStyle({ style: isDark ? mod.Style.Light : mod.Style.Dark });
+        await mod.StatusBar.setStyle({ style: mod.Style.Dark });
         if (getNativePlatform() === 'android') {
-            await mod.StatusBar.setBackgroundColor({
-                color: isDark ? '#0B0F17' : '#FAFAF9'
-            });
+            await mod.StatusBar.setBackgroundColor({ color: '#FAFAF9' });
         }
     } catch {
         // Ignore on platforms where StatusBar API is unavailable
@@ -53,18 +50,7 @@ export async function syncNativeStatusBar(theme) {
 export function initNativeAppLifecycle({ onDeepLink, onBackButton } = {}) {
     if (!isNativeApp()) return () => {};
 
-    const syncFromDom = () => {
-        const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-        syncNativeStatusBar(theme);
-    };
-
-    syncFromDom();
-
-    const themeObserver = new MutationObserver(syncFromDom);
-    themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['data-theme']
-    });
+    syncNativeStatusBar();
 
     const handles = [];
 
@@ -89,7 +75,6 @@ export function initNativeAppLifecycle({ onDeepLink, onBackButton } = {}) {
         .catch(() => {});
 
     return () => {
-        themeObserver.disconnect();
         handles.forEach((h) => h?.remove?.());
     };
 }

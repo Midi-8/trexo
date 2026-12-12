@@ -57,9 +57,9 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     ctx.fillRect(0, 0, width, height);
 
     const auroraGrad = ctx.createRadialGradient(width * 0.22, height * 0.14, 20, width * 0.5, height * 0.16, 640);
-    auroraGrad.addColorStop(0, 'rgba(192, 21, 255, 0.22)');
-    auroraGrad.addColorStop(0.5, 'rgba(0, 105, 248, 0.16)');
-    auroraGrad.addColorStop(1, 'rgba(0, 232, 178, 0)');
+    auroraGrad.addColorStop(0, 'rgba(168, 24, 255, 0.22)');
+    auroraGrad.addColorStop(0.5, 'rgba(20, 94, 255, 0.16)');
+    auroraGrad.addColorStop(1, 'rgba(0, 214, 143, 0)');
     ctx.fillStyle = auroraGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -92,9 +92,9 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     const yLogo = 108;
     const wT = ctx.measureText('T').width;
     const tGrad = ctx.createLinearGradient(xLogo, yLogo, xLogo + wT + 14, yLogo + 64);
-    tGrad.addColorStop(0, '#C015FF');
-    tGrad.addColorStop(0.48, '#0069F8');
-    tGrad.addColorStop(1, '#00E8B2');
+    tGrad.addColorStop(0, '#A818FF');
+    tGrad.addColorStop(0.48, '#145EFF');
+    tGrad.addColorStop(1, '#00D68F');
     ctx.fillStyle = tGrad;
     ctx.fillText('T', xLogo, yLogo);
     ctx.fillStyle = '#FAFAF9';
@@ -121,9 +121,9 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     ctx.fill();
     ctx.lineWidth = 2.5;
     const cardStroke = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-    cardStroke.addColorStop(0, 'rgba(192, 21, 255, 0.55)');
-    cardStroke.addColorStop(0.5, 'rgba(0, 105, 248, 0.5)');
-    cardStroke.addColorStop(1, 'rgba(0, 232, 178, 0.55)');
+    cardStroke.addColorStop(0, 'rgba(168, 24, 255, 0.55)');
+    cardStroke.addColorStop(0.5, 'rgba(20, 94, 255, 0.5)');
+    cardStroke.addColorStop(1, 'rgba(0, 214, 143, 0.55)');
     ctx.strokeStyle = cardStroke;
     ctx.stroke();
 
@@ -138,7 +138,7 @@ async function generateStoryBlob({ photoUrl, tagText, distanceText, paceText, ro
     ctx.fillText(distanceText, cardX + 48, cardY + 92);
 
     // Pace
-    ctx.fillStyle = '#00E8B2';
+    ctx.fillStyle = '#00D68F';
     ctx.font = '700 36px Inter, sans-serif';
     ctx.fillText(paceText, cardX + 48, cardY + 226);
 
@@ -176,7 +176,7 @@ export function createRevealController({ onBack }) {
         if (revPhotoPlaceholder) {
             revPhotoPlaceholder.style.backgroundImage = safePhotoUrl
                 ? `url("${safePhotoUrl}")`
-                : 'radial-gradient(circle at 20% 18%, rgba(192, 21, 255, 0.25) 0%, transparent 45%), radial-gradient(circle at 80% 20%, rgba(0, 232, 178, 0.2) 0%, transparent 45%), linear-gradient(160deg, #131A2A 0%, #0B0F17 80%)';
+                : 'radial-gradient(circle at 20% 18%, rgba(168, 24, 255, 0.25) 0%, transparent 45%), radial-gradient(circle at 80% 20%, rgba(0, 214, 143, 0.2) 0%, transparent 45%), linear-gradient(160deg, #131A2A 0%, #0B0F17 80%)';
         }
         if (revRouteSvg) {
             const hasRoute = currentRevealData.routePoints.length >= 2;

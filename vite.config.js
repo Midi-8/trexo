@@ -11,12 +11,17 @@ export default defineConfig({
     },
     build: {
         outDir: 'dist',
+        target: 'es2020',
         sourcemap: false,
+        cssCodeSplit: true,
         rollupOptions: {
             output: {
                 manualChunks(id) {
                     if (id.includes('node_modules/@supabase') || id.includes('node_modules/tslib')) {
                         return 'vendor-supabase';
+                    }
+                    if (id.includes('node_modules/qrcode')) {
+                        return 'vendor-qrcode';
                     }
                 }
             }

@@ -177,9 +177,9 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--text-main);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    color: #FAFAF9;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -218,9 +218,9 @@
     margin-top: 8px;
     padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(0, 232, 178, 0.16);
-    border: 1px solid rgba(0, 232, 178, 0.4);
-    color: var(--brand-mint);
+    background: rgba(0, 214, 143, 0.16);
+    border: 1px solid rgba(0, 214, 143, 0.42);
+    color: var(--brand-mint-light);
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -256,6 +256,13 @@
     background-color: var(--brand-mint);
     border-color: var(--brand-mint);
     color: #0B0F17;
+}
+
+.cam-dual-btn {
+    font-family: var(--font-ui);
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
 }
 
 .cam-icon-btn:active {

@@ -6,6 +6,7 @@
     flex-direction: column;
     height: 100vh;
     height: 100dvh;
+    height: var(--app-height, 100dvh);
     overflow: hidden;
 }
 
@@ -119,11 +120,17 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding: 8px clamp(16px, 4.5vw, 20px) 12px;
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.group-messages-list::-webkit-scrollbar {
+    display: none;
 }
 
 .chat-empty-state {
@@ -266,7 +273,9 @@
     align-items: center;
     gap: 8px;
     padding: 10px clamp(16px, 4.5vw, 20px) calc(16px + var(--safe-bottom));
-    background-color: var(--bg-primary);
+    background-color: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--border-subtle);
 }
 
@@ -343,11 +352,17 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding: 4px clamp(16px, 4.5vw, 20px) calc(24px + var(--safe-bottom));
     display: flex;
     flex-direction: column;
     gap: 14px;
+}
+
+.group-details-panel::-webkit-scrollbar {
+    display: none;
 }
 
 .group-detail-card {
@@ -376,6 +391,20 @@
     font-weight: 500;
 }
 
+.group-details-sub.has-map-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    cursor: pointer;
+    transition: color 0.16s ease;
+}
+
+.group-details-sub.has-map-link:hover,
+.group-details-sub.has-map-link:active {
+    color: var(--accent-text);
+}
+
 .group-details-mission {
     font-size: 0.78rem;
     color: var(--accent-text);
@@ -400,6 +429,38 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+.group-pace-cluster {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.group-pace-cluster + .group-pace-cluster {
+    margin-top: 6px;
+}
+
+.group-pace-cluster-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+}
+
+.group-pace-cluster-label {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent-text);
+}
+
+.group-pace-cluster-count {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 .group-list-empty {
@@ -567,7 +628,7 @@
 }
 
 .poll-option-btn.is-voted .poll-option-bar {
-    background: linear-gradient(90deg, rgba(192, 21, 255, 0.22), rgba(0, 105, 248, 0.22), rgba(0, 232, 178, 0.22));
+    background: linear-gradient(90deg, rgba(168, 24, 255, 0.22), rgba(20, 94, 255, 0.22), rgba(0, 214, 143, 0.22));
 }
 
 .poll-option-label {
@@ -611,7 +672,7 @@
     transform: translate(-50%, 100%);
     width: 100%;
     max-width: 440px;
-    max-height: 82dvh;
+    max-height: calc(var(--app-height, 100dvh) - 24px - var(--safe-top));
     background-color: var(--bg-sheet);
     border-top: 1px solid var(--border-subtle);
     border-top-left-radius: 26px;
@@ -621,6 +682,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    overscroll-behavior-y: contain;
     visibility: hidden;
     pointer-events: none;
     transition: transform 0.3s var(--ease-brand), visibility 0.3s ease;

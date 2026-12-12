@@ -3,17 +3,39 @@
 import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast } from './ui.js';
 import { fetchTrainingWeather } from './weather.js';
+import { geoService } from './services/geoService.js';
+import { notificationService } from './services/notificationService.js';
 
 const EMPTY_TRAINING = {
     title: '',
     schedule_time: '',
     location: '',
+    location_lat: null,
+    location_lng: null,
     monthly_km: 0,
     monthly_goal_km: 0,
     mission_text: '',
     torch_holder_name: '',
     torch_updated_at: null
 };
+
+export function openTrainingMapsUrl(training) {
+    const lat = Number(training?.location_lat);
+    const lng = Number(training?.location_lng);
+    const hasCoords =
+        training?.location_lat != null &&
+        training?.location_lng != null &&
+        Number.isFinite(lat) &&
+        Number.isFinite(lng);
+
+    const loc = String(training?.location || '').trim();
+    if (!hasCoords && !loc) return false;
+
+    const query = hasCoords ? `${lat.toFixed(6)},${lng.toFixed(6)}` : encodeURIComponent(loc);
+    const url = `https://www.google.com/maps/search/?api=1&query=${query}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+}
 
 function getInitials(name) {
     const parts = String(name || 'AT')
@@ -46,6 +68,7 @@ export function createHomeDataController({
     const inputTitle = document.getElementById('trainingTitleInput');
     const inputTime = document.getElementById('trainingTimeInput');
     const inputLocation = document.getElementById('trainingLocationInput');
+    const useGpsBtn = document.getElementById('trainingUseGpsBtn');
     const inputMonthlyKm = document.getElementById('trainingMonthlyKmInput');
     const inputGoalKm = document.getElementById('trainingGoalKmInput');
     const inputMission = document.getElementById('trainingMissionInput');
@@ -61,20 +84,72 @@ export function createHomeDataController({
 
     let currentTraining = { ...EMPTY_TRAINING };
     let currentSchedule = [];
+    let currentCheckins = [];
     let selectedScheduleId = null;
     let weatherReqSeq = 0;
+    let loadSeq = 0;
+    let pendingLocationLat = null;
+    let pendingLocationLng = null;
+
+    function updateGpsPinButtonUI() {
+        if (!useGpsBtn) return;
+        const hasPin = Number.isFinite(pendingLocationLat) && Number.isFinite(pendingLocationLng);
+        useGpsBtn.classList.toggle('is-pinned', hasPin);
+        useGpsBtn.textContent = hasPin
+            ? 'Localização GPS guardada · Atualizar'
+            : 'Usar localização atual (GPS)';
+    }
+
+    if (useGpsBtn) {
+        useGpsBtn.addEventListener('click', async () => {
+            useGpsBtn.disabled = true;
+            useGpsBtn.textContent = 'A obter GPS...';
+            try {
+                const pos = await geoService.getCurrentPosition({ timeout: 10000 });
+                pendingLocationLat = Number(pos.latitude.toFixed(6));
+                pendingLocationLng = Number(pos.longitude.toFixed(6));
+                if (inputLocation && !inputLocation.value.trim()) {
+                    inputLocation.value = 'Ponto de encontro';
+                }
+                notificationService.impact('light');
+                showToast('Coordenadas do ponto de encontro guardadas.', 2400, 'volt');
+            } catch {
+                showToast('Não foi possível obter a localização GPS.', 2800, 'error');
+            } finally {
+                useGpsBtn.disabled = false;
+                updateGpsPinButtonUI();
+            }
+        });
+    }
+
+    if (homeHeroSubtitle) {
+        const triggerHomeMap = () => {
+            if (!homeHeroSubtitle.classList.contains('has-map-link')) return;
+            notificationService.impact('light');
+            openTrainingMapsUrl(currentTraining);
+        };
+        homeHeroSubtitle.addEventListener('click', triggerHomeMap);
+        homeHeroSubtitle.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                triggerHomeMap();
+            }
+        });
+    }
 
     function updateWeatherPill(training) {
         if (!homeWeatherPill) return;
         const seq = ++weatherReqSeq;
-        if (!training?.location) {
+        if (!training?.location && (training?.location_lat == null || training?.location_lng == null)) {
             homeWeatherPill.classList.add('hidden');
             homeWeatherPill.textContent = '';
             return;
         }
         fetchTrainingWeather({
             location: training.location,
-            scheduleTime: training.schedule_time
+            scheduleTime: training.schedule_time,
+            lat: training.location_lat,
+            lng: training.location_lng
         }).then((w) => {
             if (seq !== weatherReqSeq) return;
             if (!w) {
@@ -97,12 +172,37 @@ export function createHomeDataController({
         if (homeHeroTitle) homeHeroTitle.textContent = displayTitle;
         if (homeHeroSubtitle) {
             const isAdmin = typeof isCurrentUserAdmin === 'function' ? isCurrentUserAdmin() : false;
-            homeHeroSubtitle.textContent =
+            const hasMapTarget = Boolean(
+                currentTraining.location ||
+                    (currentTraining.location_lat != null && currentTraining.location_lng != null)
+            );
+            homeHeroSubtitle.innerHTML = '';
+            const textSpan = document.createElement('span');
+            textSpan.className = 'home-hero-subtitle-text';
+            textSpan.textContent =
                 subtitleParts.length > 0
                     ? subtitleParts.join(' · ')
                     : isAdmin
                       ? 'Agenda o próximo treino na gestão do grupo'
                       : 'Sem treino marcado de momento';
+            homeHeroSubtitle.appendChild(textSpan);
+
+            if (hasMapTarget) {
+                const pin = document.createElement('span');
+                pin.className = 'map-pin-inline';
+                pin.setAttribute('aria-hidden', 'true');
+                pin.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+                homeHeroSubtitle.appendChild(pin);
+                homeHeroSubtitle.classList.add('has-map-link');
+                homeHeroSubtitle.setAttribute('role', 'button');
+                homeHeroSubtitle.setAttribute('tabindex', '0');
+                homeHeroSubtitle.setAttribute('title', 'Abrir direções no mapa');
+            } else {
+                homeHeroSubtitle.classList.remove('has-map-link');
+                homeHeroSubtitle.removeAttribute('role');
+                homeHeroSubtitle.removeAttribute('tabindex');
+                homeHeroSubtitle.removeAttribute('title');
+            }
         }
         if (homeMonthlyKm) {
             homeMonthlyKm.textContent = `${km.toLocaleString('pt-PT', { maximumFractionDigits: 1 })} KM`;
@@ -125,6 +225,11 @@ export function createHomeDataController({
         if (inputTitle) inputTitle.value = currentTraining.title || '';
         if (inputTime) inputTime.value = currentTraining.schedule_time || '';
         if (inputLocation) inputLocation.value = currentTraining.location || '';
+        pendingLocationLat =
+            currentTraining.location_lat != null ? Number(currentTraining.location_lat) : null;
+        pendingLocationLng =
+            currentTraining.location_lng != null ? Number(currentTraining.location_lng) : null;
+        updateGpsPinButtonUI();
         if (inputMonthlyKm) inputMonthlyKm.value = String(km);
         if (inputGoalKm) inputGoalKm.value = goal > 0 ? String(goal) : '';
         if (inputMission) inputMission.value = currentTraining.mission_text || '';
@@ -374,6 +479,7 @@ export function createHomeDataController({
     }
 
     async function load() {
+        const myLoadSeq = ++loadSeq;
         const gCode = getActiveGroupCode();
         if (!gCode || gCode === 'NO_GROUP' || !supabase) {
             renderTraining(EMPTY_TRAINING);
@@ -399,6 +505,7 @@ export function createHomeDataController({
                     renderScheduleStrip();
                 }
                 if (Array.isArray(cached?.checkins)) {
+                    currentCheckins = cached.checkins;
                     renderStreaks(cached.checkins);
                 }
             }
@@ -409,19 +516,27 @@ export function createHomeDataController({
         let lastCheckins = [];
         // Fetch training, weekly schedule, and group check-ins in parallel (explicit columns only)
         const fetchTraining = async () => {
-            const withTorch = await supabase
+            const fullRes = await supabase
                 .from('trainings')
-                .select('group_code, title, schedule_time, location, monthly_km, monthly_goal_km, mission_text, torch_holder_name, torch_updated_at')
+                .select('group_code, title, schedule_time, location, location_lat, location_lng, monthly_km, monthly_goal_km, mission_text, torch_holder_name, torch_updated_at')
                 .eq('group_code', gCode)
                 .single();
-            if (withTorch.error && String(withTorch.error.message || '').includes('torch_')) {
-                return supabase
+            if (fullRes.error && /location_lat|location_lng|torch_/.test(String(fullRes.error.message || ''))) {
+                const withTorch = await supabase
                     .from('trainings')
-                    .select('group_code, title, schedule_time, location, monthly_km, monthly_goal_km, mission_text')
+                    .select('group_code, title, schedule_time, location, monthly_km, monthly_goal_km, mission_text, torch_holder_name, torch_updated_at')
                     .eq('group_code', gCode)
                     .single();
+                if (withTorch.error && String(withTorch.error.message || '').includes('torch_')) {
+                    return supabase
+                        .from('trainings')
+                        .select('group_code, title, schedule_time, location, monthly_km, monthly_goal_km, mission_text')
+                        .eq('group_code', gCode)
+                        .single();
+                }
+                return withTorch;
             }
-            return withTorch;
+            return fullRes;
         };
 
         const [trainingRes, scheduleRes, checkinsRes] = await Promise.allSettled([
@@ -431,8 +546,10 @@ export function createHomeDataController({
                 .select('id, group_code, day_short, title, schedule_time, location, sort_order')
                 .eq('group_code', gCode)
                 .order('sort_order', { ascending: true }),
-            supabase.from('checkins').select('name').eq('group_code', gCode)
+            supabase.from('checkins').select('name, pace').eq('group_code', gCode)
         ]);
+
+        if (myLoadSeq !== loadSeq || getActiveGroupCode() !== gCode) return;
 
         if (
             trainingRes.status === 'fulfilled' &&
@@ -465,8 +582,10 @@ export function createHomeDataController({
             Array.isArray(checkinsRes.value.data)
         ) {
             lastCheckins = checkinsRes.value.data;
+            currentCheckins = lastCheckins;
             renderStreaks(lastCheckins);
         } else {
+            currentCheckins = [];
             renderStreaks([]);
         }
 
@@ -514,6 +633,8 @@ export function createHomeDataController({
                 title,
                 schedule_time: scheduleTime,
                 location,
+                location_lat: Number.isFinite(pendingLocationLat) ? pendingLocationLat : null,
+                location_lng: Number.isFinite(pendingLocationLng) ? pendingLocationLng : null,
                 monthly_km: monthlyKm,
                 monthly_goal_km: monthlyGoalKm,
                 mission_text: missionText
@@ -528,7 +649,7 @@ export function createHomeDataController({
                 if (!supabase) throw new Error('Sem ligação ao servidor.');
 
                 const user = getCurrentUser();
-                const { error } = await withTimeout(
+                let { error } = await withTimeout(
                     supabase.from('trainings').upsert(
                         {
                             ...payload,
@@ -540,6 +661,23 @@ export function createHomeDataController({
                     REQUEST_TIMEOUT_MS,
                     'Timeout ao guardar treino.'
                 );
+
+                if (error && /location_lat|location_lng/.test(String(error.message || ''))) {
+                    const { location_lat: _lat, location_lng: _lng, ...compatPayload } = payload;
+                    const retry = await withTimeout(
+                        supabase.from('trainings').upsert(
+                            {
+                                ...compatPayload,
+                                updated_by: user?.id || null,
+                                updated_at: new Date().toISOString()
+                            },
+                            { onConflict: 'group_code' }
+                        ),
+                        REQUEST_TIMEOUT_MS,
+                        'Timeout ao guardar treino.'
+                    );
+                    error = retry.error;
+                }
 
                 if (error) throw error;
 
@@ -609,6 +747,7 @@ export function createHomeDataController({
         addMonthlyKm,
         passTorch,
         getCurrentTraining: () => currentTraining,
+        getCurrentCheckins: () => currentCheckins,
         getCustomMission: () => currentTraining?.mission_text || ''
     };
 }

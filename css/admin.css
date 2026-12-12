@@ -2,7 +2,7 @@
    VIEW 5: ADMIN (COACH DASHBOARD)
    ================================ */
 #view-admin {
-    background-color: var(--bg-primary);
+    background-color: transparent;
     color: var(--text-main);
     display: flex;
     flex-direction: column;
@@ -72,11 +72,17 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 8px 20px 24px;
+    scrollbar-width: none;
+    padding: 8px 20px calc(24px + var(--safe-bottom));
     display: flex;
     flex-direction: column;
     gap: 18px;
+}
+
+.admin-content-area::-webkit-scrollbar {
+    display: none;
 }
 
 .admin-tabs-wrap {
@@ -256,6 +262,26 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.admin-gps-pin-btn {
+    align-self: flex-start;
+    background: transparent;
+    border: 1px solid var(--border-strong);
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-family: var(--font-ui);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+}
+
+.admin-gps-pin-btn.is-pinned {
+    background: var(--brand-soft-bg);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
 }
 
 .admin-input-row {

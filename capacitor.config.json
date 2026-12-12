@@ -7,7 +7,7 @@
   },
   "plugins": {
     "LocalNotifications": {
-      "iconColor": "#0069F8"
+      "iconColor": "#145EFF"
     },
     "StatusBar": {
       "overlaysWebView": false,

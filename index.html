@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="description"
         content="trexo — App social de corrida para grupos: check-in por ritmo, cronómetro GPS, momentos fotográficos em tempo real e Stories 1080×1920.">
 
@@ -26,6 +26,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>trexo</title>
 
     <script>
@@ -53,6 +54,7 @@
     </script>
 
     <!-- Early Connections -->
+    <link rel="preconnect" href="https://uslkwgjhiokbveaegsbn.supabase.co" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
@@ -75,6 +77,18 @@
 </head>
 
 <body>
+
+    <!-- GLOBAL FULL-CANVAS NEUMORPHIC GLASS & MESH AURORA BACKDROP -->
+    <div id="appMeshBackdrop" class="app-mesh-backdrop" aria-hidden="true">
+        <div class="mesh-blob mesh-blob-1"></div>
+        <div class="mesh-blob mesh-blob-2"></div>
+        <div class="mesh-blob mesh-blob-3"></div>
+        <div class="mesh-blob mesh-blob-4"></div>
+        <div class="mesh-blob mesh-blob-5"></div>
+        <div class="mesh-frost-veil"></div>
+        <div class="mesh-neumorph-field"></div>
+        <div class="mesh-noise-grain"></div>
+    </div>
 
     <div id="globalToast" class="global-toast hidden" role="status" aria-live="polite"></div>
     <button type="button" id="offlineSyncPill" class="offline-sync-pill hidden" aria-live="polite"
@@ -100,50 +114,182 @@
         </div>
     </div>
 
-    <!-- VIEW 0: LOADING SPLASH -->
-    <section id="view-loading" class="spa-view has-aurora" aria-label="A carregar">
-        <div class="loading-brand">
-            <div class="loading-logo"><span class="brand-t">T</span>rexo</div>
-            <div class="loading-spinner" aria-hidden="true"></div>
+    <!-- VIEW 0: LOADING SPLASH (Locked-kerning T -> Trexo reveal, no underline) -->
+    <section id="view-loading" class="spa-view" aria-label="A carregar">
+        <div class="splash-stage">
+            <div class="splash-halo" aria-hidden="true"></div>
+            <div class="splash-wordmark" aria-label="Trexo">
+                <span class="splash-letter-t brand-t">T</span><span class="splash-rest">rexo</span>
+            </div>
         </div>
     </section>
 
-    <!-- VIEW: ONBOARDING / AUTH -->
-    <section id="view-onboarding" class="spa-view has-aurora hidden">
-        <main class="onboarding-content">
-            <div class="onboarding-brand-mark"><span class="brand-t">T</span>rexo</div>
-
-            <div class="onboarding-header">
-                <div id="inviteNoticeBanner" class="invite-banner hidden"></div>
-                <h1 class="onboarding-title">CORRE COM O TEU GRUPO.</h1>
-                <p class="onboarding-subtitle">Combina treinos, regista corridas e acompanha o teu grupo.</p>
+    <!-- VIEW: ONBOARDING / AUTH (MINIMAL ATMOSPHERIC LOGIN & SINGLE-PAGE SIGN UP) -->
+    <section id="view-onboarding" class="spa-view hidden">
+        <main class="login-content">
+            <div class="login-top-brand">
+                <div class="login-brand-hero"><span class="brand-t">T</span>rexo</div>
             </div>
 
-            <form id="authForm" class="onboarding-form" novalidate>
-                <div class="onboarding-inputs-group">
-                    <label class="field-group">
-                        <span class="field-label">EMAIL</span>
-                        <input type="email" id="authEmail" class="onboarding-input" placeholder="nome@exemplo.com"
-                            autocomplete="email" required>
-                    </label>
-                    <label class="field-group">
-                        <span class="field-label">PASSWORD</span>
-                        <input type="password" id="authPassword" class="onboarding-input" placeholder="••••••••"
-                            autocomplete="current-password" required>
-                    </label>
-                </div>
+            <div class="login-center-stage">
+                <header class="login-header">
+                    <div id="inviteNoticeBanner" class="invite-banner hidden"></div>
+                    <h1 id="authTitle" class="login-title">Entra na tua conta</h1>
+                </header>
 
-                <div class="onboarding-bottom-actions">
-                    <button type="submit" id="loginEmailBtn" class="onboarding-btn">Entrar</button>
-                    <button type="button" id="registerEmailBtn" class="text-link">Ainda não tens conta? Criar conta</button>
+                <form id="authForm" class="login-form" novalidate>
+                    <!-- LOGIN FIELDS -->
+                    <div id="authLoginFields" class="login-fields">
+                        <div class="login-field">
+                            <input type="email" id="authEmail" class="login-underline-input" placeholder="Email"
+                                aria-label="Email" autocomplete="email" required>
+                        </div>
 
-                    <div class="auth-divider">
-                        <span class="auth-divider-text">OU</span>
+                        <div class="login-field login-password-field">
+                            <input type="password" id="authPassword" class="login-underline-input" placeholder="Password"
+                                aria-label="Password" autocomplete="current-password" required>
+                            <button type="button" id="forgotPasswordBtn" class="login-forgot-btn">Esqueceste?</button>
+                        </div>
+
+                        <label class="login-remember-row">
+                            <input type="checkbox" id="rememberMeCheckbox" class="login-checkbox" checked>
+                            <span class="login-remember-text">Lembrar sessão</span>
+                        </label>
                     </div>
 
-                    <button type="button" id="loginGoogleBtn" class="outline-btn">Continuar com Google</button>
-                </div>
-            </form>
+                    <!-- REGISTER FIELDS (ALL IN ONE CLEAN SCREEN) -->
+                    <div id="authRegisterFields" class="login-fields login-fields-compact hidden">
+                        <div class="login-field-grid">
+                            <div class="login-field">
+                                <input type="text" id="regFirstName" class="login-underline-input" placeholder="Nome"
+                                    aria-label="Nome" autocomplete="given-name" maxlength="40">
+                            </div>
+                            <div class="login-field">
+                                <input type="text" id="regLastName" class="login-underline-input" placeholder="Apelido"
+                                    aria-label="Apelido" autocomplete="family-name" maxlength="40">
+                            </div>
+                        </div>
+
+                        <div class="login-field-grid">
+                            <div class="login-field">
+                                <input type="text" id="regNickname" class="login-underline-input" placeholder="Alcunha"
+                                    aria-label="Alcunha" autocomplete="nickname" maxlength="28">
+                            </div>
+                            <div class="login-field">
+                                <select id="regNationality" class="login-underline-input login-underline-select is-empty" aria-label="Nacionalidade">
+                                    <option value="" disabled selected>Nacionalidade</option>
+                                    <option value="Portugal">Portugal</option>
+                                    <option value="Brasil">Brasil</option>
+                                    <option value="Espanha">Espanha</option>
+                                    <option value="França">França</option>
+                                    <option value="Reino Unido">Reino Unido</option>
+                                    <option value="Angola">Angola</option>
+                                    <option value="Cabo Verde">Cabo Verde</option>
+                                    <option value="Moçambique">Moçambique</option>
+                                    <option value="Alemanha">Alemanha</option>
+                                    <option value="Itália">Itália</option>
+                                    <option value="Outro">Outro</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="login-field-grid">
+                            <div class="login-field">
+                                <input type="text" id="regBirthDate" class="login-underline-input" placeholder="DD/MM/AAAA"
+                                    aria-label="Data de nascimento (DD/MM/AAAA)" inputmode="numeric" maxlength="10" autocomplete="bday">
+                            </div>
+                            <div class="login-field">
+                                <select id="regAthleteLevel" class="login-underline-input login-underline-select is-empty" aria-label="Nível de corrida">
+                                    <option value="" disabled selected>Nível</option>
+                                    <option value="Iniciante">Iniciante</option>
+                                    <option value="Intermédio">Intermédio</option>
+                                    <option value="Avançado">Avançado</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="login-field">
+                            <input type="email" id="regEmail" class="login-underline-input" placeholder="Email"
+                                aria-label="Email" autocomplete="email">
+                        </div>
+
+                        <div class="login-pwd-block">
+                            <div class="login-field login-password-field">
+                                <input type="password" id="regPassword" class="login-underline-input" placeholder="Password"
+                                    aria-label="Password" autocomplete="new-password">
+                                <button type="button" class="login-forgot-btn login-pwd-toggle" data-toggle-pwd="regPassword" aria-label="Mostrar password">Mostrar</button>
+                            </div>
+                            <div id="regPwdStrength" class="pwd-strength-wrap" aria-live="polite">
+                                <div class="pwd-strength-bars">
+                                    <span class="pwd-bar"></span>
+                                    <span class="pwd-bar"></span>
+                                    <span class="pwd-bar"></span>
+                                </div>
+                                <span class="pwd-strength-hint">Mín. 8 caracteres, maiúscula, minúscula e número</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- FORGOT PASSWORD REQUEST FIELDS -->
+                    <div id="authForgotFields" class="login-fields hidden">
+                        <p class="login-helper-note">Indica o teu email e enviamos-te um link direto para definires uma nova password.</p>
+                        <div class="login-field">
+                            <input type="email" id="forgotEmail" class="login-underline-input" placeholder="O teu email"
+                                aria-label="Email da conta" autocomplete="email">
+                        </div>
+                    </div>
+
+                    <!-- RESET NEW PASSWORD FIELDS (FROM EMAIL LINK) -->
+                    <div id="authResetFields" class="login-fields hidden">
+                        <p class="login-helper-note">Escolhe uma nova password segura para a tua conta.</p>
+                        <div class="login-pwd-block">
+                            <div class="login-field login-password-field">
+                                <input type="password" id="resetNewPassword" class="login-underline-input" placeholder="Nova password"
+                                    aria-label="Nova password" autocomplete="new-password">
+                                <button type="button" class="login-forgot-btn login-pwd-toggle" data-toggle-pwd="resetNewPassword" aria-label="Mostrar password">Mostrar</button>
+                            </div>
+                            <div id="resetPwdStrength" class="pwd-strength-wrap" aria-live="polite">
+                                <div class="pwd-strength-bars">
+                                    <span class="pwd-bar"></span>
+                                    <span class="pwd-bar"></span>
+                                    <span class="pwd-bar"></span>
+                                </div>
+                                <span class="pwd-strength-hint">Mín. 8 caracteres, maiúscula, minúscula e número</span>
+                            </div>
+                        </div>
+
+                        <div class="login-field">
+                            <input type="password" id="resetConfirmPassword" class="login-underline-input" placeholder="Confirmar nova password"
+                                aria-label="Confirmar nova password" autocomplete="new-password">
+                        </div>
+                    </div>
+
+                    <div class="login-actions-stack">
+                        <button type="submit" id="loginEmailBtn" class="login-primary-pill">Entrar</button>
+
+                        <div id="loginSocialRow" class="login-social-row" aria-label="Entrar com conta externa">
+                            <button type="button" id="loginGoogleBtn" class="login-social-circle" aria-label="Entrar com Google" title="Entrar com Google">
+                                <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+                                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.69 1.28 6.61l3.99 3.1C6.22 6.86 8.87 4.75 12 4.75z"/>
+                                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                                    <path fill="#FBBC05" d="M5.26 14.29a7.12 7.12 0 0 1 0-4.58v-3.1H1.28a11.99 11.99 0 0 0 0 10.78l3.98-3.1z"/>
+                                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.28v3.1C3.26 21.31 7.31 24 12 24z"/>
+                                </svg>
+                            </button>
+
+                            <button type="button" id="loginAppleBtn" class="login-social-circle" aria-label="Entrar com Apple" title="Entrar com Apple">
+                                <svg class="apple-glyph" viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+                                    <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <footer class="login-footer">
+                <button type="button" id="registerEmailBtn" class="login-signup-link">Criar conta</button>
+            </footer>
         </main>
     </section>
 
@@ -351,21 +497,33 @@
             <span class="overline-label modal-overline">CHECK-IN DE TREINO</span>
             <h2 id="homeModalTitle" class="home-modal-title">ESCOLHE O TEU RITMO</h2>
             <div class="home-pace-options">
-                <button type="button" class="home-pace-btn" data-pace="Coelho (< 4:30/km)">
+                <button type="button" class="home-pace-btn" data-pace="Coelho (< 4:30/km)" data-pace-bucket="coelho">
                     <span class="pace-name">Coelho</span>
-                    <span class="pace-range">&lt; 4:30 /km</span>
+                    <span class="pace-meta-right">
+                        <span class="pace-count-pill hidden"></span>
+                        <span class="pace-range">&lt; 4:30 /km</span>
+                    </span>
                 </button>
-                <button type="button" class="home-pace-btn" data-pace="Médio (5:00 - 6:00/km)">
+                <button type="button" class="home-pace-btn" data-pace="Médio (5:00 - 6:00/km)" data-pace-bucket="medio">
                     <span class="pace-name">Médio</span>
-                    <span class="pace-range">5:00 – 6:00 /km</span>
+                    <span class="pace-meta-right">
+                        <span class="pace-count-pill hidden"></span>
+                        <span class="pace-range">5:00 – 6:00 /km</span>
+                    </span>
                 </button>
-                <button type="button" class="home-pace-btn" data-pace="Social (> 6:30/km)">
+                <button type="button" class="home-pace-btn" data-pace="Social (> 6:30/km)" data-pace-bucket="social">
                     <span class="pace-name">Social</span>
-                    <span class="pace-range">&gt; 6:30 /km</span>
+                    <span class="pace-meta-right">
+                        <span class="pace-count-pill hidden"></span>
+                        <span class="pace-range">&gt; 6:30 /km</span>
+                    </span>
                 </button>
-                <button type="button" class="home-pace-btn" data-pace="Caminhada">
+                <button type="button" class="home-pace-btn" data-pace="Caminhada" data-pace-bucket="caminhada">
                     <span class="pace-name">Caminhada</span>
-                    <span class="pace-range">Ritmo livre</span>
+                    <span class="pace-meta-right">
+                        <span class="pace-count-pill hidden"></span>
+                        <span class="pace-range">Ritmo livre</span>
+                    </span>
                 </button>
             </div>
             <button type="button" id="cancelCheckInBtn" class="cancel-checkin-btn hidden">Cancelar presença</button>
@@ -438,6 +596,7 @@
             <button type="button" id="camShutterBtn" class="cam-shutter-btn" aria-label="Tirar foto">
                 <div class="cam-shutter-inner"></div>
             </button>
+            <button type="button" id="camDualBtn" class="cam-icon-btn cam-dual-btn active" aria-label="Alternar câmara dupla" aria-pressed="true" title="Câmara dupla">2x</button>
             <button type="button" id="camFlipBtn" class="cam-icon-btn" aria-label="Trocar câmara">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -529,6 +688,10 @@
                 <button type="button" class="home-nav-tab text-secondary" data-main-tab="home">INÍCIO</button>
                 <button type="button" class="home-nav-tab text-secondary" data-main-tab="group">GRUPO</button>
             </nav>
+            <div class="feed-scope-toggle" role="group" aria-label="Filtro do feed">
+                <button type="button" id="feedFilterAllBtn" class="feed-scope-btn is-active" aria-pressed="true">Todos</button>
+                <button type="button" id="feedFilterGroupBtn" class="feed-scope-btn" aria-pressed="false">Grupo</button>
+            </div>
         </header>
 
         <div id="feedScroller" class="feed-scroller"></div>
@@ -718,8 +881,9 @@
                     <span class="overline-label">TEMPO</span>
                     <div id="runTimerValue" class="run-metric-val">00:00</div>
                 </div>
-                <div class="run-metric-box">
-                    <span class="overline-label">PACE MÉDIO</span>
+                <div id="runPaceBox" class="run-metric-box is-tappable" role="button" tabindex="0"
+                    aria-label="Alternar entre pace médio e pace atual" title="Toca para alternar entre pace médio e pace atual">
+                    <span id="runPaceLabel" class="overline-label">PACE MÉDIO</span>
                     <div id="runPaceValue" class="run-metric-val">--:-- /km</div>
                 </div>
             </div>
@@ -764,7 +928,13 @@
             </section>
 
             <section class="leaderboard-section">
-                <span class="overline-label">RANKING DE PRESENÇAS</span>
+                <div class="leaderboard-section-head">
+                    <span id="leaderboardHeading" class="overline-label">RANKING DE PRESENÇAS</span>
+                    <div class="lb-tabs" role="tablist" aria-label="Tipo de classificação">
+                        <button type="button" id="lbTabCheckinsBtn" class="lb-tab-btn is-active" role="tab" aria-selected="true">Presenças</button>
+                        <button type="button" id="lbTabKmBtn" class="lb-tab-btn" role="tab" aria-selected="false">KM do Mês</button>
+                    </div>
+                </div>
                 <div id="leaderboardList" class="leaderboard-list"></div>
             </section>
         </main>
@@ -780,7 +950,7 @@
                 </svg>
             </button>
             <div class="admin-header-title">PERFIL DE ATLETA</div>
-            <button type="button" id="themeToggleBtn" class="admin-logout-btn">Modo Escuro</button>
+            <span class="run-top-spacer" aria-hidden="true"></span>
         </header>
 
         <main class="profile-hub-content">
@@ -990,6 +1160,9 @@
                         <input type="text" id="trainingTimeInput" class="admin-input" placeholder="Hora (19:30)" required>
                         <input type="text" id="trainingLocationInput" class="admin-input" placeholder="Local" required>
                     </div>
+                    <button type="button" id="trainingUseGpsBtn" class="admin-gps-pin-btn">
+                        Usar localização atual (GPS)
+                    </button>
                     <div class="admin-input-row">
                         <input type="number" id="trainingMonthlyKmInput" class="admin-input" placeholder="KM mês" min="0"
                             step="0.5" required>

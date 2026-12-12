@@ -4,9 +4,30 @@
 import { getNativePlatform, isNativeApp } from './nativeService.js';
 
 const ANDROID_ALERT_CHANNEL_ID = 'trexo-bereal-alerts';
+const TRAINING_REMINDER_ID = 77401;
 let channelInitialized = false;
 let hapticsModPromise = null;
 let localNotifModPromise = null;
+let webReminderTimeout = null;
+
+function computeNextReminderDate(scheduleTime) {
+    const match = String(scheduleTime || '').match(/(\d{1,2})\s*[:h]\s*(\d{2})/i);
+    if (!match) return null;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+
+    const now = Date.now();
+    const target = new Date();
+    target.setHours(hours, minutes, 0, 0);
+    if (target.getTime() <= now) {
+        target.setDate(target.getDate() + 1);
+    }
+
+    const reminderMs = target.getTime() - 30 * 60 * 1000;
+    if (reminderMs <= now + 5000) return null;
+    return new Date(reminderMs);
+}
 
 function loadHaptics() {
     if (!hapticsModPromise) {
@@ -176,5 +197,70 @@ export const notificationService = {
                 // Ignore Notification constructor restrictions on mobile browsers
             }
         }
+    },
+
+    async cancelTrainingReminder() {
+        if (webReminderTimeout) {
+            clearTimeout(webReminderTimeout);
+            webReminderTimeout = null;
+        }
+        if (isNativeApp()) {
+            try {
+                const mod = await loadLocalNotifications();
+                await mod?.LocalNotifications?.cancel({
+                    notifications: [{ id: TRAINING_REMINDER_ID }]
+                });
+            } catch {
+                // Ignore cancel errors
+            }
+        }
+    },
+
+    async scheduleTrainingReminder({ title, schedule_time, scheduleTime, location } = {}) {
+        await this.cancelTrainingReminder();
+        const timeStr = schedule_time || scheduleTime || '';
+        const reminderDate = computeNextReminderDate(timeStr);
+        if (!reminderDate) return { scheduled: false };
+
+        const notifTitle = 'Treino em 30 min';
+        const notifBody = [title || 'Treino do grupo', timeStr, location].filter(Boolean).join(' · ');
+
+        if (isNativeApp()) {
+            try {
+                await this.requestPermission();
+                const mod = await loadLocalNotifications();
+                if (!mod?.LocalNotifications) return { scheduled: false };
+                await mod.LocalNotifications.schedule({
+                    notifications: [
+                        {
+                            id: TRAINING_REMINDER_ID,
+                            title: notifTitle,
+                            body: notifBody,
+                            channelId: ANDROID_ALERT_CHANNEL_ID,
+                            schedule: { at: reminderDate }
+                        }
+                    ]
+                });
+                return { scheduled: true, at: reminderDate };
+            } catch {
+                return { scheduled: false };
+            }
+        }
+
+        const delayMs = reminderDate.getTime() - Date.now();
+        if (delayMs > 0 && delayMs <= 12 * 60 * 60 * 1000) {
+            webReminderTimeout = setTimeout(() => {
+                webReminderTimeout = null;
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    try {
+                        new Notification(notifTitle, { body: notifBody, tag: 'trexo-training-reminder' });
+                    } catch {
+                        // Ignore
+                    }
+                }
+            }, delayMs);
+            return { scheduled: true, at: reminderDate };
+        }
+        return { scheduled: false };
     }
 };

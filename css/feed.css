@@ -2,7 +2,7 @@
    VIEW 4: FEED (FY — NRC EDITORIAL)
    ================================ */
 #view-feed {
-    background-color: var(--bg-primary);
+    background-color: transparent;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -14,13 +14,44 @@
     left: 0;
     width: 100%;
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: calc(14px + var(--safe-top)) 20px 16px;
+    gap: 8px;
+    padding: calc(14px + var(--safe-top)) 20px 14px;
     min-height: calc(60px + var(--safe-top));
     background: linear-gradient(to bottom, rgba(10, 10, 10, 0.78) 0%, transparent 100%);
     z-index: 20;
     pointer-events: none;
+}
+
+.feed-scope-toggle {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(11, 15, 23, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.feed-scope-btn {
+    border: none;
+    background: transparent;
+    color: rgba(250, 250, 249, 0.72);
+    font-family: var(--font-ui);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 4px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.18s, color 0.18s;
+}
+
+.feed-scope-btn.is-active {
+    background: var(--brand-cta-gradient);
+    color: #FFFFFF;
 }
 
 .feed-top-nav .nav-tabs-group {
@@ -41,7 +72,13 @@
     overflow-y: auto;
     overflow-x: hidden;
     scroll-snap-type: y mandatory;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.feed-scroller::-webkit-scrollbar {
+    display: none;
 }
 
 .feed-empty-state {
@@ -75,8 +112,7 @@
 .feed-post {
     position: relative;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
     scroll-snap-align: start;
     scroll-snap-stop: always;
     background-color: var(--bg-card);
@@ -93,6 +129,10 @@
     object-fit: cover;
     display: block;
     z-index: 1;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
 }
 
 .feed-gradient {
@@ -111,7 +151,7 @@
 
 .feed-club-info {
     position: absolute;
-    top: calc(68px + var(--safe-top));
+    top: calc(96px + var(--safe-top));
     left: 18px;
     display: flex;
     align-items: center;
@@ -148,7 +188,7 @@
 
 .feed-status-stack {
     position: absolute;
-    top: calc(68px + var(--safe-top));
+    top: calc(96px + var(--safe-top));
     right: 16px;
     display: flex;
     flex-direction: column;
@@ -174,8 +214,8 @@
 
 .feed-status-pill.is-pending {
     background: rgba(11, 15, 23, 0.86);
-    border: 1px solid rgba(0, 232, 178, 0.55);
-    color: var(--brand-mint);
+    border: 1px solid rgba(0, 214, 143, 0.55);
+    color: var(--brand-mint-light);
 }
 
 .feed-stamp {
@@ -258,6 +298,41 @@
     transform: scale(1.06);
 }
 
+.feed-icon-delete {
+    color: rgba(250, 250, 249, 0.78);
+}
+
+.feed-doubletap-burst {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(0.4);
+    color: var(--brand-mint);
+    pointer-events: none;
+    opacity: 0;
+    z-index: 15;
+    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55));
+}
+
+.feed-doubletap-burst.is-bursting {
+    animation: feedBurst 0.65s var(--ease-brand) forwards;
+}
+
+@keyframes feedBurst {
+    0% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.45);
+    }
+    28% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.12);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(1.35);
+    }
+}
+
 .feed-action.is-liked .feed-action-count {
     color: var(--brand-mint);
 }
@@ -282,7 +357,7 @@
     transform: translate(-50%, 100%);
     width: 100%;
     max-width: 440px;
-    max-height: 72dvh;
+    max-height: calc(var(--app-height, 100dvh) * 0.74);
     background-color: var(--bg-sheet);
     border-top: 1px solid var(--border-subtle);
     border-top-left-radius: 26px;
@@ -341,10 +416,17 @@
     min-height: 120px;
     max-height: 44dvh;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     display: flex;
     flex-direction: column;
     gap: 12px;
     padding-right: 4px;
+}
+
+.comments-list::-webkit-scrollbar {
+    display: none;
 }
 
 .comments-empty {

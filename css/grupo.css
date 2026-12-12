@@ -6,6 +6,7 @@
     flex-direction: column;
     height: 100vh;
     height: 100dvh;
+    height: var(--app-height, 100dvh);
     overflow: hidden;
 }
 
@@ -150,6 +151,34 @@
     text-overflow: ellipsis;
 }
 
+.home-hero-subtitle.has-map-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    cursor: pointer;
+    transition: color 0.16s ease;
+}
+
+.home-hero-subtitle.has-map-link:hover,
+.home-hero-subtitle.has-map-link:active {
+    color: var(--accent-text);
+}
+
+.home-hero-subtitle-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.map-pin-inline {
+    display: inline-flex;
+    align-items: center;
+    color: var(--accent-text);
+    flex-shrink: 0;
+}
+
 .home-weather-pill {
     display: inline-flex;
     align-items: center;
@@ -232,7 +261,11 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
-    transition: transform 0.15s, opacity 0.2s;
+    transition: transform 0.15s, background-color 0.18s, opacity 0.2s;
+}
+
+.metric-run-btn:hover {
+    background-color: var(--brand-mint-hover);
 }
 
 .metric-run-btn:active {
@@ -254,16 +287,16 @@
 /* Telemetry Card */
 .home-metric-card {
     flex: 1 1 0;
-    min-height: 128px;
+    min-height: 0;
     max-height: 220px;
     background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
     border-radius: 22px;
-    padding: clamp(14px, 2.2dvh, 20px) clamp(16px, 4.5vw, 22px);
+    padding: clamp(12px, 2dvh, 20px) clamp(16px, 4.5vw, 22px);
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: clamp(8px, 1.5dvh, 14px);
+    gap: clamp(6px, 1.4dvh, 14px);
 }
 
 .home-card-top {
@@ -319,16 +352,16 @@
 /* Streaks Podium Strip */
 .home-streak-section {
     flex: 1 1 0;
-    min-height: 132px;
+    min-height: 0;
     max-height: 240px;
     background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
     border-radius: 22px;
-    padding: clamp(12px, 2dvh, 18px) 16px;
+    padding: clamp(10px, 1.8dvh, 18px) 16px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: clamp(8px, 1.4dvh, 14px);
+    gap: clamp(6px, 1.2dvh, 14px);
 }
 
 .section-header-row {
@@ -371,14 +404,14 @@
 
 .home-streak-item.has-torch .home-avatar {
     border: 2px solid var(--accent-primary);
-    box-shadow: 0 2px 10px rgba(0, 105, 248, 0.14);
+    box-shadow: 0 2px 10px rgba(20, 94, 255, 0.14);
     color: var(--accent-text);
 }
 
 .home-streak-item.active .home-avatar {
     background: var(--brand-soft-bg);
     border: 2px solid var(--brand-mint);
-    box-shadow: 0 0 24px rgba(0, 105, 248, 0.24);
+    box-shadow: 0 0 24px rgba(20, 94, 255, 0.24);
     width: clamp(48px, 7.2dvh, 64px);
     height: clamp(48px, 7.2dvh, 64px);
     font-size: clamp(1.15rem, 2.3dvh, 1.5rem);
@@ -434,7 +467,9 @@
     justify-items: center;
     gap: 16px;
     z-index: 10;
-    background-color: var(--bg-primary);
+    background-color: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--border-subtle);
 }
 
@@ -509,7 +544,7 @@
     align-items: center;
     justify-content: center;
     transition: transform 0.18s var(--ease-brand), background-color 0.2s, box-shadow 0.2s;
-    box-shadow: 0 12px 32px rgba(0, 105, 248, 0.34);
+    box-shadow: 0 12px 32px rgba(20, 94, 255, 0.34);
 }
 
 .home-massive-cta:hover {
@@ -518,7 +553,7 @@
 
 .home-massive-cta:active {
     transform: scale(0.93);
-    box-shadow: 0 6px 18px rgba(192, 21, 255, 0.28);
+    box-shadow: 0 6px 18px rgba(168, 24, 255, 0.28);
 }
 
 .home-massive-cta.checked-in {
@@ -527,7 +562,7 @@
     font-size: clamp(1.18rem, 2.15dvh, 1.42rem);
     letter-spacing: 0.04em;
     border: 2px solid var(--accent-primary);
-    box-shadow: 0 0 24px rgba(0, 232, 178, 0.22);
+    box-shadow: 0 0 24px rgba(0, 214, 143, 0.22);
     cursor: pointer;
 }
 
@@ -565,15 +600,23 @@
     transform: translate(-50%, 100%);
     width: 100%;
     max-width: 440px;
+    max-height: calc(var(--app-height, 100dvh) - 24px - var(--safe-top));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
     background-color: var(--bg-sheet);
     border-top: 1px solid var(--border-subtle);
     border-top-left-radius: 28px;
     border-top-right-radius: 28px;
-    padding: 14px 20px calc(28px + var(--safe-bottom));
+    padding: 14px 20px calc(24px + var(--safe-bottom));
     z-index: 30;
     visibility: hidden;
     pointer-events: none;
     transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.32s ease;
+}
+
+.home-bottom-sheet::-webkit-scrollbar {
+    display: none;
 }
 
 .home-bottom-sheet.is-open {
@@ -670,9 +713,65 @@
     color: var(--text-main);
 }
 
+.pace-meta-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pace-count-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent-text);
+    background: var(--brand-soft-bg);
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-variant-numeric: tabular-nums;
+}
+
 .pace-range {
     font-size: 0.82rem;
     font-weight: 600;
     color: var(--accent-text);
     font-variant-numeric: tabular-nums;
+}
+
+/* Compact screen adaptation (iPhone SE / small Android viewports) */
+@media (max-height: 700px) {
+    .home-top-nav {
+        padding: calc(8px + var(--safe-top)) 16px 6px;
+        min-height: calc(46px + var(--safe-top));
+    }
+
+    .home-content-area {
+        padding: 4px 16px 8px;
+        gap: 10px;
+    }
+
+    .home-hero-title {
+        font-size: clamp(1.75rem, 4.4dvh, 2.25rem);
+        -webkit-line-clamp: 1;
+    }
+
+    .home-massive-number {
+        font-size: clamp(2.1rem, 5.4dvh, 2.9rem);
+    }
+
+    .home-bottom-dock {
+        padding: 8px 20px calc(12px + var(--safe-bottom));
+    }
+
+    .home-massive-cta,
+    .home-massive-cta.checked-in {
+        width: 68px;
+        height: 68px;
+        font-size: 1.1rem;
+    }
+
+    .dock-side-btn svg {
+        width: 42px;
+        height: 42px;
+        padding: 10px;
+    }
 }

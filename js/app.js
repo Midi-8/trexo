@@ -1,4 +1,5 @@
 import {
+    checkOAuthProviderEnabled,
     createSupabaseClient,
     formatPaceFromSeconds,
     getOAuthRedirectUrl,
@@ -7,6 +8,7 @@ import {
     withTimeout
 } from './supabase.js';
 import {
+    initVisualViewportSync,
     registerServiceWorker,
     showToast,
     triggerRouletteAlert
@@ -27,7 +29,7 @@ import { createFeedController } from './feed.js';
 import { createGroupHubController } from './group-hub.js';
 import { createCameraController } from './camera.js';
 import { createRevealController } from './reveal.js';
-import { createRunTrackerController } from './run.js';
+import { createRunTrackerController, getPendingAutosavedRun } from './run.js';
 import { createLiveRunController } from './live-run.js';
 import { createLeaderboardController } from './leaderboard.js';
 import {
@@ -35,12 +37,12 @@ import {
     createProfileHubController,
     exportTrainingToIcs,
     getSavedAvatarConfig,
-    initTheme,
     renderAvatarInto
 } from './profile.js';
-import { initNativeAppLifecycle } from './services/nativeService.js';
+import { initNativeAppLifecycle, isNativeApp } from './services/nativeService.js';
+import { notificationService } from './services/notificationService.js';
 
-initTheme();
+initVisualViewportSync();
 registerServiceWorker();
 
 function migrateAndPurgeLegacyStorage() {
@@ -50,7 +52,6 @@ function migrateAndPurgeLegacyStorage() {
             ['treximo_avatar_config', 'trexo_avatar_config'],
             ['treximo_personal_records', 'trexo_personal_records'],
             ['treximo_shoes_v1', 'trexo_shoes_v1'],
-            ['treximo_theme_v2', 'trexo_theme_v2'],
             ['treximo_completed_runs_count', 'trexo_completed_runs_count'],
             ['treximo_run_history_v1', 'trexo_run_history_v1'],
             ['treximo_photos_taken_count', 'trexo_photos_taken_count'],
@@ -76,6 +77,10 @@ function migrateAndPurgeLegacyStorage() {
             }
         }
         keysToRemove.forEach((k) => localStorage.removeItem(k));
+        localStorage.removeItem('treximo_theme');
+        localStorage.removeItem('treximo_theme_v2');
+        localStorage.removeItem('trexo_theme_v2');
+        document.documentElement.removeAttribute('data-theme');
 
         const rawRuns = localStorage.getItem('trexo_run_history_v1');
         if (rawRuns) {
@@ -156,6 +161,9 @@ function initApp() {
     let currentGroupInfo = null;
     let activeView = viewLoading;
     let showViewTimer = null;
+    let splashCompleted = false;
+    const appBootTs = Date.now();
+    const MIN_SPLASH_MS = 2200;
     let authResolved = false;
     let isEditingProfile = false;
     let latestGroupPhotoUrl = '';
@@ -163,12 +171,35 @@ function initApp() {
     let rewardReturnToRun = false;
     let currentSelectedPace = '';
     let rouletteChannel = null;
+    let autosaveRecoveryPrompted = false;
+    let isCheckInSaving = false;
+
+    function isApplePrivateRelayEmail(email) {
+        return /@privaterelay\.appleid\.com$/i.test(String(email || '').trim());
+    }
+
+    function extractEmailDisplayFallback(email) {
+        const raw = String(email || '').trim();
+        if (!raw || isApplePrivateRelayEmail(raw)) return '';
+        return raw.split('@')[0] || '';
+    }
 
     function getActiveUserName() {
+        const meta = currentUser?.user_metadata || {};
+        const combinedMetaName = [
+            meta.first_name || meta.given_name || '',
+            meta.last_name || meta.family_name || ''
+        ]
+            .map((p) => String(p).trim())
+            .filter(Boolean)
+            .join(' ');
         return (
             currentProfile?.full_name ||
-            currentUser?.user_metadata?.full_name ||
-            currentUser?.email?.split('@')[0] ||
+            meta.full_name ||
+            meta.name ||
+            combinedMetaName ||
+            meta.nickname ||
+            extractEmailDisplayFallback(currentUser?.email) ||
             'Atleta'
         );
     }
@@ -414,7 +445,7 @@ function initApp() {
     });
 
     // --- VIEW ROUTING ---
-    function showView(viewElement) {
+    function commitShowView(viewElement) {
         if (!viewElement) return;
         clearTimeout(showViewTimer);
 
@@ -441,11 +472,31 @@ function initApp() {
         }
 
         allViews.forEach((v) => v.classList.add('hidden'));
+        if (viewLoading) viewLoading.classList.remove('is-fading-out');
         activeView = viewElement;
 
         showViewTimer = setTimeout(() => {
             viewElement.classList.remove('hidden');
         }, 40);
+    }
+
+    function showView(viewElement, { skipSplashDelay = false } = {}) {
+        if (!viewElement) return;
+        if (!splashCompleted && activeView === viewLoading && viewElement !== viewLoading && !skipSplashDelay) {
+            const elapsed = Date.now() - appBootTs;
+            const remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
+            clearTimeout(showViewTimer);
+            showViewTimer = setTimeout(() => {
+                splashCompleted = true;
+                if (viewLoading) viewLoading.classList.add('is-fading-out');
+                showViewTimer = setTimeout(() => {
+                    commitShowView(viewElement);
+                }, 340);
+            }, remaining);
+            return;
+        }
+        splashCompleted = true;
+        commitShowView(viewElement);
     }
 
     function openCameraFlow(options = {}) {
@@ -454,10 +505,14 @@ function initApp() {
     }
 
     function openRewardView(photoUrl) {
-        latestGroupPhotoUrl = photoUrl || '';
+        const cleanUrl =
+            typeof photoUrl === 'string' && /^(https?:\/\/|data:image\/(jpeg|jpg|png|webp);base64,)/i.test(photoUrl.trim())
+                ? photoUrl.trim()
+                : '';
+        latestGroupPhotoUrl = cleanUrl;
         const rewardImg = document.getElementById('rewardImage');
-        if (rewardImg && photoUrl) {
-            rewardImg.src = photoUrl;
+        if (rewardImg && cleanUrl) {
+            rewardImg.src = cleanUrl;
         }
         cameraController.hideLoading();
         showView(viewReward);
@@ -701,6 +756,23 @@ function initApp() {
             connectRouletteListener(gCode, currentProfile.full_name);
             liveRunController.connect(gCode);
             cameraController.syncOfflineQueue({ silent: true });
+
+            if (!autosaveRecoveryPrompted) {
+                autosaveRecoveryPrompted = true;
+                const pendingRun = getPendingAutosavedRun();
+                if (pendingRun && !runTrackerController.isActive()) {
+                    const kmLabel = Number(pendingRun.distanceKm || 0).toFixed(2);
+                    const shouldRestore = window.confirm(
+                        `Encontrámos uma corrida em curso (${kmLabel} km). Queres retomar?`
+                    );
+                    if (shouldRestore) {
+                        runTrackerController.restoreFromAutosave(pendingRun);
+                        showView(viewRun);
+                    } else {
+                        runTrackerController.discardAutosave();
+                    }
+                }
+            }
         }, 150);
     }
 
@@ -801,36 +873,68 @@ function initApp() {
         const existing = await checkUserProfile(user.id);
         if (existing) return existing;
 
+        const meta = user.user_metadata || {};
+        const rawFullName = String(meta.full_name || meta.name || '').trim();
+        let firstName = String(meta.first_name || meta.given_name || '').trim();
+        let lastName = String(meta.last_name || meta.family_name || '').trim();
+        if (!firstName && !lastName && rawFullName) {
+            const nameParts = rawFullName.split(/\s+/).filter(Boolean);
+            firstName = nameParts[0] || '';
+            lastName = nameParts.slice(1).join(' ');
+        }
+        const combinedName = [firstName, lastName].filter(Boolean).join(' ');
+        const emailFallback = extractEmailDisplayFallback(user.email);
         const uName =
-            user.user_metadata?.full_name ||
-            user.email?.split('@')[0] ||
+            rawFullName ||
+            combinedName ||
+            String(meta.nickname || '').trim() ||
+            emailFallback ||
             'Atleta';
-        const starterProfile = {
+        const safeUsername =
+            String(meta.nickname || '').trim() ||
+            emailFallback ||
+            `atleta_${String(user.id).replace(/-/g, '').slice(0, 8)}`;
+
+        const baseStarter = {
             id: user.id,
             full_name: uName,
-            avatar_url: user.user_metadata?.avatar_url || '',
-            username: user.email?.split('@')[0] || `user_${Date.now()}`,
-            height_cm: 175,
-            weight_kg: 70,
+            avatar_url: meta.avatar_url || meta.picture || '',
+            username: safeUsername,
             pace_avg: 330,
-            athlete_level: 'Intermédio',
+            athlete_level: meta.athlete_level || 'Intermédio',
             current_group_code: '',
             role: 'member'
         };
+        const extendedStarter = {
+            ...baseStarter,
+            first_name: firstName,
+            last_name: lastName,
+            nickname: String(meta.nickname || firstName || '').trim(),
+            nationality: String(meta.nationality || '').trim(),
+            birth_date: meta.birth_date || null
+        };
 
         try {
-            const { error } = await withTimeout(
-                supabase.from('profiles').insert(starterProfile),
+            let { error } = await withTimeout(
+                supabase.from('profiles').insert(extendedStarter),
                 REQUEST_TIMEOUT_MS,
                 'Timeout ao inicializar perfil.'
             );
+            if (error && /first_name|last_name|nickname|nationality|birth_date/i.test(String(error.message || ''))) {
+                const retry = await withTimeout(
+                    supabase.from('profiles').insert({ ...baseStarter, height_cm: 175, weight_kg: 70 }),
+                    REQUEST_TIMEOUT_MS,
+                    'Timeout ao inicializar perfil.'
+                );
+                error = retry.error;
+            }
             if (!error || error.code === '23505') {
-                return (await checkUserProfile(user.id)) || starterProfile;
+                return (await checkUserProfile(user.id)) || extendedStarter;
             }
         } catch (err) {
             console.warn('Não foi possível criar perfil inicial automático:', err);
         }
-        return starterProfile;
+        return extendedStarter;
     }
 
     function resetCheckInButton() {
@@ -892,7 +996,18 @@ function initApp() {
         }
     }
 
-    // Surface any OAuth error returned by Google/Supabase in URL query or hash
+    function formatOAuthErrorMessage(rawError) {
+        const msg = String(rawError || '').trim();
+        if (/provider is not enabled|unsupported provider/i.test(msg)) {
+            return 'Ativa primeiro este método de login em Supabase → Authentication → Providers.';
+        }
+        if (/access_denied|user_cancelled_authorize/i.test(msg)) {
+            return 'Autenticação cancelada.';
+        }
+        return `Erro na autenticação: ${msg}`;
+    }
+
+    // Surface any OAuth error returned by Apple/Google/Supabase in URL query or hash
     (() => {
         const searchParams = new URLSearchParams(window.location.search);
         const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -903,12 +1018,55 @@ function initApp() {
             hashParams.get('error');
         if (oauthError) {
             console.error('Erro OAuth retornado no callback:', oauthError);
-            showToast(`Erro no login Google: ${oauthError}`, 5000, 'error');
+            showToast(formatOAuthErrorMessage(oauthError), 5000, 'error');
             window.history.replaceState({}, document.title, window.location.pathname);
         }
     })();
 
-    if (!supabase) {
+    // DEV-only screen preview (?preview=login|profile-setup|group-setup|home|feed|group|camera|reward|reveal|run|leaderboard|profile|admin)
+    const devPreviewTarget = import.meta.env.DEV
+        ? String(new URLSearchParams(window.location.search).get('preview') || '')
+              .trim()
+              .toLowerCase()
+        : '';
+
+    const devPreviewMap = import.meta.env.DEV
+        ? {
+              splash: viewLoading,
+              login: viewOnboarding,
+              onboarding: viewOnboarding,
+              'profile-setup': viewCompleteProfile,
+              'group-setup': viewGroupSetup,
+              home: viewHome,
+              feed: viewFeed,
+              group: viewGroup,
+              camera: viewCamera,
+              reward: viewReward,
+              reveal: viewReveal,
+              run: viewRun,
+              leaderboard: viewLeaderboard,
+              profile: viewProfile,
+              admin: viewAdmin
+          }
+        : null;
+
+    let isPasswordRecoveryFlow =
+        window.location.hash.includes('type=recovery') ||
+        new URLSearchParams(window.location.search).get('type') === 'recovery';
+
+    if (devPreviewTarget && devPreviewMap?.[devPreviewTarget]) {
+        authResolved = true;
+        const target = devPreviewMap[devPreviewTarget];
+        if (devPreviewTarget === 'splash') {
+            splashCompleted = true;
+            commitShowView(viewLoading);
+        } else if (devPreviewTarget === 'login' || devPreviewTarget === 'onboarding') {
+            // Plays the full T -> Trexo splash intro and transitions smoothly into Login
+            showView(viewOnboarding);
+        } else {
+            showView(target, { skipSplashDelay: true });
+        }
+    } else if (!supabase) {
         showView(viewOnboarding);
         showToast('Não foi possível ligar ao servidor de autenticação.', 3500, 'error');
     } else {
@@ -923,6 +1081,14 @@ function initApp() {
 
         async function handleAuthSession(event, session) {
             try {
+                if (event === 'PASSWORD_RECOVERY' || (session && isPasswordRecoveryFlow)) {
+                    isPasswordRecoveryFlow = true;
+                    currentUser = session?.user || null;
+                    setAuthMode('reset');
+                    showView(viewOnboarding);
+                    return;
+                }
+
                 if (event === 'TOKEN_REFRESHED' && session) {
                     currentUser = session.user;
                     return;
@@ -931,10 +1097,15 @@ function initApp() {
                 if (!session) {
                     activeBootUserId = null;
                     inFlightBootUserId = null;
+                    autosaveRecoveryPrompted = false;
                     currentUser = null;
                     currentProfile = null;
                     currentGroupInfo = null;
                     latestGroupPhotoUrl = '';
+                    notificationService.cancelTrainingReminder();
+                    if (runTrackerController.isActive()) {
+                        runTrackerController.reset();
+                    }
                     groupHubController.unsubscribe();
                     liveRunController.disconnect();
                     if (rouletteChannel) {
@@ -949,6 +1120,8 @@ function initApp() {
                     updateGroupUI(null);
                     const gBtn = document.getElementById('loginGoogleBtn');
                     if (gBtn) gBtn.disabled = false;
+                    const aBtn = document.getElementById('loginAppleBtn');
+                    if (aBtn) aBtn.disabled = false;
                     showView(viewOnboarding);
                     return;
                 }
@@ -1027,11 +1200,7 @@ function initApp() {
                 },
                 (payload) => handleRoletaEvent(payload, uName, groupCode)
             )
-            .subscribe((status) => {
-                if (status === 'SUBSCRIBED') {
-                    console.log('Realtime ligado para a Roleta no grupo:', groupCode);
-                }
-            });
+            .subscribe();
     }
 
     function handleRoletaEvent(payload, activeUserName, activeGroupCode) {
@@ -1060,12 +1229,255 @@ function initApp() {
     }
 
     // --- ONBOARDING & PROFILE EVENTS ---
+    const authTitleEl = document.getElementById('authTitle');
+    const authLoginFields = document.getElementById('authLoginFields');
+    const authRegisterFields = document.getElementById('authRegisterFields');
+    const authForgotFields = document.getElementById('authForgotFields');
+    const authResetFields = document.getElementById('authResetFields');
     const authForm = document.getElementById('authForm');
     const authEmail = document.getElementById('authEmail');
     const authPassword = document.getElementById('authPassword');
+    const regFirstName = document.getElementById('regFirstName');
+    const regLastName = document.getElementById('regLastName');
+    const regNickname = document.getElementById('regNickname');
+    const regNationality = document.getElementById('regNationality');
+    const regBirthDate = document.getElementById('regBirthDate');
+    const regAthleteLevel = document.getElementById('regAthleteLevel');
+    const regEmail = document.getElementById('regEmail');
+    const regPassword = document.getElementById('regPassword');
+    const regPwdStrength = document.getElementById('regPwdStrength');
+    const forgotEmail = document.getElementById('forgotEmail');
+    const resetNewPassword = document.getElementById('resetNewPassword');
+    const resetConfirmPassword = document.getElementById('resetConfirmPassword');
+    const resetPwdStrength = document.getElementById('resetPwdStrength');
+    const loginSocialRow = document.getElementById('loginSocialRow');
+    const forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
+    const rememberMeCheckbox = document.getElementById('rememberMeCheckbox');
     const loginEmailBtn = document.getElementById('loginEmailBtn');
     const registerEmailBtn = document.getElementById('registerEmailBtn');
     const loginGoogleBtn = document.getElementById('loginGoogleBtn');
+    const loginAppleBtn = document.getElementById('loginAppleBtn');
+
+    let authMode = 'login'; // 'login' | 'register' | 'forgot' | 'reset'
+
+    if (rememberMeCheckbox) {
+        const savedEmail = localStorage.getItem('trexo_remembered_email') || '';
+        if (savedEmail && authEmail && !authEmail.value) {
+            authEmail.value = savedEmail;
+        }
+    }
+
+    const WEAK_PASSWORDS = new Set([
+        '12345678',
+        '123456789',
+        '87654321',
+        'password',
+        'password1',
+        'qwerty123',
+        'qwertyui',
+        'portugal1',
+        'trexo123'
+    ]);
+
+    function evaluatePasswordSecurity(rawPwd, emailHint = '') {
+        const pwd = String(rawPwd || '');
+        if (!pwd) {
+            return {
+                isValid: false,
+                level: 0,
+                hint: 'Mín. 8 caracteres, maiúscula, minúscula e número'
+            };
+        }
+
+        const hasLength = pwd.length >= 8;
+        const hasLower = /[a-z]/.test(pwd);
+        const hasUpper = /[A-Z]/.test(pwd);
+        const hasNumber = /\d/.test(pwd);
+        const hasExtra = pwd.length >= 11 || /[^A-Za-z0-9]/.test(pwd);
+
+        const emailLocal = String(emailHint || '').split('@')[0].toLowerCase();
+        const lowerPwd = pwd.toLowerCase();
+        const isTrivial =
+            WEAK_PASSWORDS.has(lowerPwd) ||
+            /^([a-zA-Z0-9])\1{5,}$/.test(pwd) ||
+            (emailLocal.length >= 4 && lowerPwd === emailLocal);
+
+        const missing = [];
+        if (!hasLength) missing.push('8+ caracteres');
+        if (!hasUpper) missing.push('1 maiúscula');
+        if (!hasLower) missing.push('1 minúscula');
+        if (!hasNumber) missing.push('1 número');
+
+        if (missing.length > 0) {
+            const passedCount = 4 - missing.length;
+            return {
+                isValid: false,
+                level: passedCount >= 3 ? 2 : 1,
+                hint: `Falta: ${missing.join(' · ')}`
+            };
+        }
+
+        if (isTrivial) {
+            return {
+                isValid: false,
+                level: 1,
+                hint: 'Escolhe uma password menos óbvia'
+            };
+        }
+
+        return {
+            isValid: true,
+            level: 3,
+            hint: hasExtra ? 'Password forte' : 'Password segura'
+        };
+    }
+
+    function updatePasswordMeter(meterEl, pwd, emailHint = '') {
+        if (!meterEl) return;
+        const res = evaluatePasswordSecurity(pwd, emailHint);
+        if (res.level > 0) {
+            meterEl.dataset.level = String(res.level);
+        } else {
+            delete meterEl.dataset.level;
+        }
+        const hintEl = meterEl.querySelector('.pwd-strength-hint');
+        if (hintEl) hintEl.textContent = res.hint;
+    }
+
+    if (regPassword) {
+        const refreshRegMeter = () =>
+            updatePasswordMeter(regPwdStrength, regPassword.value, regEmail?.value);
+        regPassword.addEventListener('input', refreshRegMeter);
+        regEmail?.addEventListener('input', () => {
+            if (regPassword.value) refreshRegMeter();
+        });
+    }
+
+    if (resetNewPassword) {
+        resetNewPassword.addEventListener('input', () =>
+            updatePasswordMeter(resetPwdStrength, resetNewPassword.value, currentUser?.email || '')
+        );
+    }
+
+    // Show / Hide password toggles
+    document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const input = document.getElementById(btn.dataset.togglePwd);
+            if (!input) return;
+            const showing = input.type === 'text';
+            input.type = showing ? 'password' : 'text';
+            btn.textContent = showing ? 'Mostrar' : 'Ocultar';
+            btn.setAttribute('aria-label', showing ? 'Mostrar password' : 'Ocultar password');
+        });
+    });
+
+    // Keep select placeholders styled identically to text input placeholders
+    [regNationality, regAthleteLevel].forEach((sel) => {
+        if (!sel) return;
+        const syncEmpty = () => sel.classList.toggle('is-empty', !sel.value);
+        syncEmpty();
+        sel.addEventListener('change', syncEmpty);
+    });
+
+    // Auto-format DD/MM/AAAA smoothly while typing birth date
+    if (regBirthDate) {
+        regBirthDate.addEventListener('input', () => {
+            const digits = regBirthDate.value.replace(/\D/g, '').slice(0, 8);
+            let formatted = digits;
+            if (digits.length > 4) {
+                formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+            } else if (digits.length > 2) {
+                formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+            }
+            regBirthDate.value = formatted;
+        });
+    }
+
+    function parseBirthDateToIso(raw) {
+        const m = String(raw || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        if (!m) return null;
+        const day = Number(m[1]);
+        const month = Number(m[2]);
+        const year = Number(m[3]);
+        const currentYear = new Date().getFullYear();
+        if (year < 1920 || year > currentYear - 8 || month < 1 || month > 12 || day < 1 || day > 31) {
+            return null;
+        }
+        const check = new Date(year, month - 1, day);
+        if (
+            check.getFullYear() !== year ||
+            check.getMonth() !== month - 1 ||
+            check.getDate() !== day
+        ) {
+            return null;
+        }
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+
+    function setAuthMode(nextMode) {
+        authMode = ['login', 'register', 'forgot', 'reset'].includes(nextMode) ? nextMode : 'login';
+        syncAuthModeUI();
+    }
+
+    function syncAuthModeUI() {
+        const isLogin = authMode === 'login';
+        const isRegister = authMode === 'register';
+        const isForgot = authMode === 'forgot';
+        const isReset = authMode === 'reset';
+
+        if (authTitleEl) {
+            authTitleEl.textContent = isRegister
+                ? 'Junta-te ao ritmo'
+                : isForgot
+                  ? 'Recuperar password'
+                  : isReset
+                    ? 'Nova password'
+                    : 'Entra na tua conta';
+        }
+
+        if (authLoginFields) authLoginFields.classList.toggle('hidden', !isLogin);
+        if (authRegisterFields) authRegisterFields.classList.toggle('hidden', !isRegister);
+        if (authForgotFields) authForgotFields.classList.toggle('hidden', !isForgot);
+        if (authResetFields) authResetFields.classList.toggle('hidden', !isReset);
+        if (loginSocialRow) loginSocialRow.classList.toggle('hidden', isForgot || isReset);
+
+        if (loginEmailBtn) {
+            loginEmailBtn.textContent = isRegister
+                ? 'Criar conta'
+                : isForgot
+                  ? 'Enviar link'
+                  : isReset
+                    ? 'Guardar password'
+                    : 'Entrar';
+        }
+        if (registerEmailBtn) {
+            registerEmailBtn.classList.toggle('hidden', isReset);
+            registerEmailBtn.textContent = isLogin
+                ? 'Criar conta'
+                : isForgot
+                  ? 'Voltar ao login'
+                  : 'Já tenho conta';
+        }
+    }
+
+    if (
+        window.location.hash.includes('type=recovery') ||
+        new URLSearchParams(window.location.search).get('type') === 'recovery' ||
+        (import.meta.env.DEV && new URLSearchParams(window.location.search).get('mode') === 'reset')
+    ) {
+        setAuthMode('reset');
+    }
+
+    if (forgotPasswordBtn) {
+        forgotPasswordBtn.addEventListener('click', () => {
+            if (forgotEmail && authEmail?.value.trim()) {
+                forgotEmail.value = authEmail.value.trim();
+            }
+            notificationService.impact('light');
+            setAuthMode('forgot');
+            forgotEmail?.focus();
+        });
+    }
 
     if (authForm) {
         authForm.addEventListener('submit', async (e) => {
@@ -1074,79 +1486,267 @@ function initApp() {
                 showToast('Sem ligação ao servidor.', 3000, 'error');
                 return;
             }
-            const email = authEmail?.value.trim();
-            const password = authPassword?.value;
+
+            // 1. FORGOT PASSWORD FLOW -> Send recovery email link
+            if (authMode === 'forgot') {
+                const targetEmail = String(forgotEmail?.value || '').trim();
+                if (!targetEmail || !targetEmail.includes('@')) {
+                    showToast('Indica um email válido.', 2600, 'error');
+                    forgotEmail?.focus();
+                    return;
+                }
+                if (loginEmailBtn) {
+                    loginEmailBtn.textContent = 'A enviar...';
+                    loginEmailBtn.disabled = true;
+                }
+                try {
+                    const { error } = await supabase.auth.resetPasswordForEmail(targetEmail, {
+                        redirectTo: `${getOAuthRedirectUrl()}?type=recovery`
+                    });
+                    if (error) throw error;
+                    showToast('Link enviado! Verifica a tua caixa de email.', 4200, 'volt');
+                    if (authEmail) authEmail.value = targetEmail;
+                    setAuthMode('login');
+                } catch (err) {
+                    console.error('Erro ao recuperar password:', err);
+                    showToast(err?.message || 'Não foi possível enviar o link.', 3200, 'error');
+                } finally {
+                    if (loginEmailBtn) {
+                        loginEmailBtn.disabled = false;
+                        syncAuthModeUI();
+                    }
+                }
+                return;
+            }
+
+            // 2. RESET NEW PASSWORD FLOW -> Save new strong password after opening email link
+            if (authMode === 'reset') {
+                const newPwd = resetNewPassword?.value || '';
+                const confirmPwd = resetConfirmPassword?.value || '';
+                const sec = evaluatePasswordSecurity(newPwd, currentUser?.email || '');
+
+                if (!sec.isValid) {
+                    updatePasswordMeter(resetPwdStrength, newPwd, currentUser?.email || '');
+                    showToast(`Password insegura — ${sec.hint.toLowerCase()}.`, 3200, 'error');
+                    resetNewPassword?.focus();
+                    return;
+                }
+                if (newPwd !== confirmPwd) {
+                    showToast('As passwords não coincidem.', 2800, 'error');
+                    resetConfirmPassword?.focus();
+                    return;
+                }
+
+                if (loginEmailBtn) {
+                    loginEmailBtn.textContent = 'A guardar...';
+                    loginEmailBtn.disabled = true;
+                }
+
+                try {
+                    isPasswordRecoveryFlow = false;
+                    const { data, error } = await supabase.auth.updateUser({ password: newPwd });
+                    if (error) {
+                        isPasswordRecoveryFlow = true;
+                        throw error;
+                    }
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                    if (resetNewPassword) resetNewPassword.value = '';
+                    if (resetConfirmPassword) resetConfirmPassword.value = '';
+                    updatePasswordMeter(resetPwdStrength, '');
+                    showToast('Password atualizada com sucesso.', 3200, 'volt');
+                    setAuthMode('login');
+
+                    const activeUser = data?.user || currentUser;
+                    if (activeUser) {
+                        currentUser = activeUser;
+                        const profile = await ensureUserProfileExists(activeUser);
+                        if (!profile || !profile.current_group_code) {
+                            currentProfile = profile;
+                            openGroupSetupView({ mode: 'join', allowCancel: false });
+                        } else {
+                            await activateGroupSession(profile);
+                        }
+                    }
+                } catch (err) {
+                    console.error('Erro ao definir nova password:', err);
+                    showToast(err?.message || 'Não foi possível atualizar a password.', 3400, 'error');
+                } finally {
+                    if (loginEmailBtn) {
+                        loginEmailBtn.disabled = false;
+                        syncAuthModeUI();
+                    }
+                }
+                return;
+            }
+
+            // 3. LOGIN OR REGISTER FLOW
+            const isRegister = authMode === 'register';
+            const email = (isRegister ? regEmail?.value : authEmail?.value || '').trim();
+            const password = isRegister ? regPassword?.value : authPassword?.value;
+
+            let regPayload = null;
+            if (isRegister) {
+                const firstName = String(regFirstName?.value || '').trim();
+                const lastName = String(regLastName?.value || '').trim();
+                const nickname = String(regNickname?.value || '').trim();
+                const nationality = String(regNationality?.value || '').trim();
+                const birthRaw = String(regBirthDate?.value || '').trim();
+                const birthIso = parseBirthDateToIso(birthRaw);
+                const athleteLevel = String(regAthleteLevel?.value || '').trim() || 'Intermédio';
+
+                if (!firstName || !lastName) {
+                    showToast('Preenche o teu nome e apelido.', 2600, 'error');
+                    (!firstName ? regFirstName : regLastName)?.focus();
+                    return;
+                }
+                if (!nickname) {
+                    showToast('Indica a tua alcunha.', 2600, 'error');
+                    regNickname?.focus();
+                    return;
+                }
+                if (!nationality) {
+                    showToast('Seleciona a tua nacionalidade.', 2600, 'error');
+                    regNationality?.focus();
+                    return;
+                }
+                if (!birthIso) {
+                    showToast('Indica a data de nascimento (DD/MM/AAAA).', 2800, 'error');
+                    regBirthDate?.focus();
+                    return;
+                }
+
+                regPayload = {
+                    full_name: [firstName, lastName].filter(Boolean).join(' '),
+                    first_name: firstName,
+                    last_name: lastName,
+                    nickname,
+                    nationality,
+                    birth_date: birthIso,
+                    athlete_level: athleteLevel
+                };
+            }
 
             if (!email || !password) {
                 showToast('Preenche o email e a password.', 3000, 'error');
                 return;
             }
 
+            if (isRegister) {
+                const sec = evaluatePasswordSecurity(password, email);
+                if (!sec.isValid) {
+                    updatePasswordMeter(regPwdStrength, password, email);
+                    showToast(`Password insegura — ${sec.hint.toLowerCase()}.`, 3200, 'error');
+                    regPassword?.focus();
+                    return;
+                }
+            }
+
+            if (!isRegister) {
+                if (rememberMeCheckbox?.checked) {
+                    localStorage.setItem('trexo_remembered_email', email);
+                } else {
+                    localStorage.removeItem('trexo_remembered_email');
+                }
+            }
+
             if (loginEmailBtn) {
-                loginEmailBtn.textContent = 'A ENTRAR...';
+                loginEmailBtn.textContent = isRegister ? 'A criar conta...' : 'A entrar...';
                 loginEmailBtn.disabled = true;
             }
 
             try {
-                const { error } = await supabase.auth.signInWithPassword({ email, password });
-                if (error) throw error;
+                if (isRegister) {
+                    const { error } = await supabase.auth.signUp({
+                        email,
+                        password,
+                        options: { data: regPayload }
+                    });
+                    if (error) throw error;
+                    showToast('Conta criada! Verifica o teu email.', 4000, 'volt');
+                    setAuthMode('login');
+                    if (authEmail) authEmail.value = email;
+                } else {
+                    const { error } = await supabase.auth.signInWithPassword({ email, password });
+                    if (error) throw error;
+                }
             } catch (err) {
-                console.error('Erro no login por email:', err);
-                showToast(err.message || 'Credenciais inválidas ou servidor pausado.', 3500, 'error');
+                console.error(isRegister ? 'Erro no registo:' : 'Erro no login por email:', err);
+                showToast(
+                    err.message || (isRegister ? 'Erro ao criar conta.' : 'Credenciais inválidas.'),
+                    3500,
+                    'error'
+                );
             } finally {
                 if (loginEmailBtn) {
-                    loginEmailBtn.textContent = 'ENTRAR';
                     loginEmailBtn.disabled = false;
+                    syncAuthModeUI();
                 }
             }
         });
     }
 
     if (registerEmailBtn) {
-        registerEmailBtn.addEventListener('click', async () => {
-            if (!supabase) return;
-            const email = authEmail?.value.trim();
-            const password = authPassword?.value;
-
-            if (!email || !password) {
-                showToast('Preenche o email e a password para registar.', 3000, 'error');
-                return;
-            }
-            if (password.length < 6) {
-                showToast('A password deve ter pelo menos 6 caracteres.', 3000, 'error');
-                return;
-            }
-
-            registerEmailBtn.disabled = true;
-            try {
-                const { error } = await supabase.auth.signUp({ email, password });
-                if (error) throw error;
-                showToast('Registo criado! Verifica o teu email.', 4000, 'volt');
-            } catch (err) {
-                console.error('Erro no registo:', err);
-                showToast(err.message || 'Erro ao criar conta.', 3500, 'error');
-            } finally {
-                registerEmailBtn.disabled = false;
-            }
+        registerEmailBtn.addEventListener('click', () => {
+            notificationService.impact('light');
+            setAuthMode(authMode === 'login' ? 'register' : 'login');
         });
     }
 
-    if (loginGoogleBtn) {
-        loginGoogleBtn.addEventListener('click', async () => {
-            if (!supabase) return;
-            loginGoogleBtn.disabled = true;
-            try {
-                const { error } = await supabase.auth.signInWithOAuth({
-                    provider: 'google',
-                    options: { redirectTo: getOAuthRedirectUrl() }
-                });
-                if (error) throw error;
-            } catch (err) {
-                console.error('Erro no login com Google:', err);
-                showToast(err.message || 'Erro ao iniciar sessão com o Google.', 3500, 'error');
-                loginGoogleBtn.disabled = false;
+    async function startSocialOAuth(provider, btnEl) {
+        if (!supabase) {
+            showToast('Sem ligação ao servidor.', 3000, 'error');
+            return;
+        }
+        const label = provider === 'apple' ? 'Apple' : 'Google';
+        if (btnEl) btnEl.disabled = true;
+        notificationService.impact('light');
+
+        try {
+            const enabled = await checkOAuthProviderEnabled(provider);
+            if (enabled === false) {
+                showToast(
+                    `Ativa o provider ${label} no painel do Supabase (Authentication → Providers → ${label}).`,
+                    4600,
+                    'error'
+                );
+                if (btnEl) btnEl.disabled = false;
+                return;
             }
-        });
+
+            const native = isNativeApp();
+            const oauthOptions = {
+                redirectTo: getOAuthRedirectUrl(),
+                skipBrowserRedirect: native
+            };
+            if (provider === 'apple') {
+                oauthOptions.scopes = 'name email';
+            }
+
+            const { data, error } = await supabase.auth.signInWithOAuth({
+                provider,
+                options: oauthOptions
+            });
+            if (error) throw error;
+
+            if (native && data?.url) {
+                window.open(data.url, '_system');
+                setTimeout(() => {
+                    if (btnEl) btnEl.disabled = false;
+                }, 1500);
+            }
+        } catch (err) {
+            console.error(`Erro no login com ${label}:`, err);
+            showToast(formatOAuthErrorMessage(err?.message || `Falha ao iniciar sessão com ${label}.`), 3800, 'error');
+            if (btnEl) btnEl.disabled = false;
+        }
+    }
+
+    if (loginGoogleBtn) {
+        loginGoogleBtn.addEventListener('click', () => startSocialOAuth('google', loginGoogleBtn));
+    }
+
+    if (loginAppleBtn) {
+        loginAppleBtn.addEventListener('click', () => startSocialOAuth('apple', loginAppleBtn));
     }
 
     const profileForm = document.getElementById('profileForm');
@@ -1514,6 +2114,36 @@ function initApp() {
     }
 
     // --- HOME EVENT LOGIC ---
+    function classifyPaceBucket(paceText) {
+        const s = String(paceText || '').toLowerCase();
+        if (s.includes('coelho') || s.includes('4:30')) return 'coelho';
+        if (s.includes('médio') || s.includes('medio') || s.includes('5:00')) return 'medio';
+        if (s.includes('social') || s.includes('6:30')) return 'social';
+        if (s.includes('caminhada')) return 'caminhada';
+        return '';
+    }
+
+    function updateHomePaceCounts(checkinsList) {
+        const counts = { coelho: 0, medio: 0, social: 0, caminhada: 0 };
+        (checkinsList || []).forEach((c) => {
+            const bucket = classifyPaceBucket(c.pace);
+            if (bucket && bucket in counts) counts[bucket]++;
+        });
+        homePaceBtns.forEach((btn) => {
+            const bucket = btn.dataset.paceBucket || classifyPaceBucket(btn.dataset.pace);
+            const pill = btn.querySelector('.pace-count-pill');
+            if (!pill) return;
+            const n = counts[bucket] || 0;
+            if (n > 0) {
+                pill.textContent = n === 1 ? '1 vai' : `${n} vão`;
+                pill.classList.remove('hidden');
+            } else {
+                pill.textContent = '';
+                pill.classList.add('hidden');
+            }
+        });
+    }
+
     function openHomeModal() {
         if (!homeModalOverlay || !homePaceModal) return;
         const isCheckedIn = Boolean(homeInButton?.classList.contains('checked-in'));
@@ -1528,6 +2158,22 @@ function initApp() {
             const btnPace = btn.dataset.pace || btn.textContent.trim();
             btn.classList.toggle('is-selected', isCheckedIn && btnPace === currentSelectedPace);
         });
+
+        updateHomePaceCounts(homeDataController.getCurrentCheckins());
+
+        const gCode = getActiveGroupCode();
+        if (supabase && gCode && gCode !== 'NO_GROUP') {
+            supabase
+                .from('checkins')
+                .select('pace')
+                .eq('group_code', gCode)
+                .then(({ data, error }) => {
+                    if (!error && Array.isArray(data)) {
+                        updateHomePaceCounts(data);
+                    }
+                })
+                .catch(() => {});
+        }
 
         homeModalOverlay.classList.add('is-open');
         homePaceModal.classList.add('is-open');
@@ -1561,7 +2207,10 @@ function initApp() {
 
     if (cancelCheckInBtn) {
         cancelCheckInBtn.addEventListener('click', async () => {
+            if (isCheckInSaving) return;
+            isCheckInSaving = true;
             const prevPace = currentSelectedPace;
+            notificationService.impact('light');
             closeHomeModal();
             resetCheckInButton();
 
@@ -1576,6 +2225,7 @@ function initApp() {
                     .eq('user_id', currentUser.id);
 
                 if (error) throw error;
+                notificationService.cancelTrainingReminder();
                 invalidateTabCache('home', 'group');
                 homeDataController.load();
                 showToast('Presença cancelada.', 2500, 'light');
@@ -1583,18 +2233,22 @@ function initApp() {
                 console.error('Erro ao cancelar check-in:', err);
                 setCheckedInState(prevPace);
                 showToast('Erro ao cancelar presença.', 3000, 'error');
+            } finally {
+                isCheckInSaving = false;
             }
         });
     }
 
     homePaceBtns.forEach((btn) => {
         btn.addEventListener('click', async () => {
-            if (!homeInButton) return;
+            if (!homeInButton || isCheckInSaving) return;
+            isCheckInSaving = true;
 
             const wasCheckedIn = homeInButton.classList.contains('checked-in');
             const prevPace = currentSelectedPace;
             const selectedPace = btn.dataset.pace || btn.textContent.trim();
 
+            notificationService.impact('medium');
             closeHomeModal();
             setCheckedInState(selectedPace);
 
@@ -1604,12 +2258,24 @@ function initApp() {
                 if (!currentUser) throw new Error('Sessão inválida.');
 
                 if (wasCheckedIn) {
-                    const { error } = await supabase
+                    const { data: updatedRows, error } = await supabase
                         .from('checkins')
                         .update({ pace: selectedPace, name: uName })
                         .eq('group_code', gCode)
-                        .eq('user_id', currentUser.id);
+                        .eq('user_id', currentUser.id)
+                        .select('id');
                     if (error) throw error;
+                    if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+                        const { error: insertErr } = await supabase.from('checkins').insert([
+                            {
+                                user_id: currentUser.id,
+                                pace: selectedPace,
+                                name: uName,
+                                group_code: gCode
+                            }
+                        ]);
+                        if (insertErr) throw insertErr;
+                    }
                 } else {
                     const { error } = await supabase
                         .from('checkins')
@@ -1624,6 +2290,7 @@ function initApp() {
                     if (error) throw error;
                 }
 
+                notificationService.scheduleTrainingReminder(homeDataController.getCurrentTraining());
                 invalidateTabCache('home', 'group');
                 homeDataController.load();
                 showToast(
@@ -1636,6 +2303,8 @@ function initApp() {
                 if (wasCheckedIn) setCheckedInState(prevPace);
                 else resetCheckInButton();
                 showToast('Erro ao guardar ritmo. Tenta novamente.', 3000, 'error');
+            } finally {
+                isCheckInSaving = false;
             }
         });
     });
@@ -1706,18 +2375,40 @@ function initApp() {
     // Mobile horizontal swipe between the 3 core pages: FY <-> INÍCIO <-> GRUPO
     let touchStartX = 0;
     let touchStartY = 0;
+    let touchStartTs = 0;
     let touchBlocked = false;
 
     document.addEventListener(
         'touchstart',
         (e) => {
-            if (e.touches.length !== 1) return;
+            if (e.touches.length !== 1) {
+                touchBlocked = true;
+                return;
+            }
             const target = e.target;
-            touchBlocked = Boolean(
-                target.closest('input, textarea, select, .home-schedule-strip, .group-quick-chips, .home-bottom-sheet.is-open, .feed-comments-sheet.is-open, .group-poll-sheet.is-open, .invite-modal-card.is-open')
+            const hasOpenModal = Boolean(
+                document.querySelector(
+                    '.home-bottom-sheet.is-open, .feed-comments-sheet.is-open, .group-poll-sheet.is-open, .invite-modal-card.is-open'
+                )
             );
+            touchBlocked =
+                hasOpenModal ||
+                Boolean(
+                    target.closest(
+                        'input, textarea, select, .home-schedule-strip, .group-quick-chips, .feed-scope-toggle, .group-segment, .poll-card, .home-pace-options'
+                    )
+                );
             touchStartX = e.touches[0].clientX;
             touchStartY = e.touches[0].clientY;
+            touchStartTs = Date.now();
+        },
+        { passive: true }
+    );
+
+    document.addEventListener(
+        'touchcancel',
+        () => {
+            touchBlocked = true;
         },
         { passive: true }
     );
@@ -1728,19 +2419,32 @@ function initApp() {
             if (touchBlocked || e.changedTouches.length !== 1) return;
             if (activeView !== viewFeed && activeView !== viewHome && activeView !== viewGroup) return;
 
+            const elapsed = Date.now() - touchStartTs;
+            if (elapsed > 650) return;
+
             const dx = e.changedTouches[0].clientX - touchStartX;
             const dy = e.changedTouches[0].clientY - touchStartY;
 
-            if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            if (Math.abs(dx) < 64 || Math.abs(dy) > 55 || Math.abs(dx) < Math.abs(dy) * 1.65) return;
 
             if (dx < 0) {
                 // Swipe left -> go right (FY -> INÍCIO -> GRUPO)
-                if (activeView === viewFeed) openMainTab('home');
-                else if (activeView === viewHome) openMainTab('group');
+                if (activeView === viewFeed) {
+                    notificationService.impact('light');
+                    openMainTab('home');
+                } else if (activeView === viewHome) {
+                    notificationService.impact('light');
+                    openMainTab('group');
+                }
             } else {
                 // Swipe right -> go left (GRUPO -> INÍCIO -> FY)
-                if (activeView === viewGroup) openMainTab('home');
-                else if (activeView === viewHome) openMainTab('feed');
+                if (activeView === viewGroup) {
+                    notificationService.impact('light');
+                    openMainTab('home');
+                } else if (activeView === viewHome) {
+                    notificationService.impact('light');
+                    openMainTab('feed');
+                }
             }
         },
         { passive: true }
@@ -2119,13 +2823,29 @@ function initApp() {
         onDeepLink: async (rawUrl) => {
             try {
                 const parsed = new URL(rawUrl);
+                const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+                const oauthError =
+                    parsed.searchParams.get('error_description') ||
+                    hashParams.get('error_description') ||
+                    parsed.searchParams.get('error') ||
+                    hashParams.get('error');
+                if (oauthError) {
+                    showToast(formatOAuthErrorMessage(oauthError), 4600, 'error');
+                    return;
+                }
+                const isRecoveryLink =
+                    parsed.searchParams.get('type') === 'recovery' ||
+                    parsed.hash.includes('type=recovery');
+                if (isRecoveryLink) {
+                    isPasswordRecoveryFlow = true;
+                    setAuthMode('reset');
+                }
                 const code = parsed.searchParams.get('code');
                 if (code && supabase?.auth?.exchangeCodeForSession) {
                     await supabase.auth.exchangeCodeForSession(code);
                     return;
                 }
                 if (parsed.hash && parsed.hash.includes('access_token') && supabase?.auth?.setSession) {
-                    const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
                     const accessToken = hashParams.get('access_token');
                     const refreshToken = hashParams.get('refresh_token');
                     if (accessToken && refreshToken) {
@@ -2157,7 +2877,7 @@ function initApp() {
                 showView(viewHome);
             } else if (isVisible(viewRun) && !runTrackerController.isActive()) {
                 showView(viewHome);
-            } else if (isVisible(viewFeed) || isVisible(viewGroupHub)) {
+            } else if (isVisible(viewFeed) || isVisible(viewGroup)) {
                 openMainTab('home');
             }
         }

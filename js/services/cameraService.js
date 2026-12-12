@@ -147,14 +147,113 @@ export const cameraService = {
         return { blob, dataUrl };
     },
 
-    compressFile(file, { maxSide = 1440, quality = 0.84 } = {}) {
+    compressFile(file, { maxSide = 1440, quality = 0.84, maxRawBytes = 20 * 1024 * 1024 } = {}) {
         return new Promise((resolve, reject) => {
+            if (!file || (file.type && !file.type.startsWith('image/'))) {
+                reject(new Error('Seleciona um ficheiro de imagem válido.'));
+                return;
+            }
+            if (file.size && file.size > maxRawBytes) {
+                reject(new Error('Imagem demasiado grande (máximo 20 MB).'));
+                return;
+            }
             const reader = new FileReader();
             reader.onerror = () => reject(new Error('Falha ao ler ficheiro.'));
             reader.onload = () => {
                 compressDataUrl(reader.result, { maxSide, quality }).then(resolve, reject);
             };
             reader.readAsDataURL(file);
+        });
+    },
+
+    /**
+     * Composites a BeReal-style Picture-in-Picture photo (primary full frame + rounded secondary PiP in top-left).
+     */
+    composeDualFrame(primaryDataUrl, secondaryDataUrl, { mirrorSecondary = true, quality = 0.84 } = {}) {
+        const loadImg = (src) =>
+            new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('Erro ao compor imagem dupla.'));
+                img.src = src;
+            });
+
+        return Promise.all([loadImg(primaryDataUrl), loadImg(secondaryDataUrl)]).then(([primary, secondary]) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = primary.width;
+            canvas.height = primary.height;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(primary, 0, 0, canvas.width, canvas.height);
+
+            // Top-left rounded PiP inset (3:4 portrait card)
+            const margin = Math.round(canvas.width * 0.045);
+            const pipW = Math.round(canvas.width * 0.3);
+            const pipH = Math.round(pipW * 1.32);
+            const radius = Math.round(pipW * 0.14);
+            const pipX = margin;
+            const pipY = margin;
+
+            const drawRounded = (x, y, w, h, r) => {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y);
+                ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r);
+                ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r);
+                ctx.closePath();
+            };
+
+            // Subtle drop shadow
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = Math.round(canvas.width * 0.028);
+            ctx.shadowOffsetY = Math.round(canvas.width * 0.01);
+            drawRounded(pipX, pipY, pipW, pipH, radius);
+            ctx.fillStyle = '#0B0F17';
+            ctx.fill();
+            ctx.restore();
+
+            // Clip & cover-crop secondary photo inside PiP
+            ctx.save();
+            drawRounded(pipX, pipY, pipW, pipH, radius);
+            ctx.clip();
+
+            const scale = Math.max(pipW / secondary.width, pipH / secondary.height);
+            const drawW = secondary.width * scale;
+            const drawH = secondary.height * scale;
+            const dx = pipX + (pipW - drawW) / 2;
+            const dy = pipY + (pipH - drawH) / 2;
+
+            if (mirrorSecondary) {
+                ctx.translate(pipX + pipW, 0);
+                ctx.scale(-1, 1);
+                ctx.drawImage(secondary, pipX + pipW - (dx + drawW), dy, drawW, drawH);
+            } else {
+                ctx.drawImage(secondary, dx, dy, drawW, drawH);
+            }
+            ctx.restore();
+
+            // Clean light border
+            ctx.save();
+            drawRounded(pipX, pipY, pipW, pipH, radius);
+            ctx.lineWidth = Math.max(3, Math.round(canvas.width * 0.0045));
+            ctx.strokeStyle = '#FAFAF9';
+            ctx.stroke();
+            ctx.restore();
+
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            return new Promise((resolve, reject) => {
+                canvas.toBlob(
+                    (blob) => {
+                        if (!blob) reject(new Error('Falha ao comprimir imagem dupla.'));
+                        else resolve({ blob, dataUrl });
+                    },
+                    'image/jpeg',
+                    quality
+                );
+            });
         });
     }
 };

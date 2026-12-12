@@ -2,9 +2,18 @@
 
 import { formatPaceFromSeconds, REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { getRoleLabel, isGroupAdminRole, isGroupOwnerRole } from './groups.js';
+import { openTrainingMapsUrl } from './home.js';
 import { getSavedAvatarConfig, renderAvatarInto } from './profile.js';
+import { notificationService } from './services/notificationService.js';
 import { showToast } from './ui.js';
 import { fetchTrainingWeather } from './weather.js';
+
+const PACE_TRAIN_GROUPS = [
+    { key: 'coelho', label: 'Coelho', match: (s) => s.includes('coelho') || s.includes('4:30') },
+    { key: 'medio', label: 'Médio', match: (s) => s.includes('médio') || s.includes('medio') || s.includes('5:00') },
+    { key: 'social', label: 'Social', match: (s) => s.includes('social') || s.includes('6:30') },
+    { key: 'caminhada', label: 'Caminhada', match: (s) => s.includes('caminhada') }
+];
 
 const POLL_TEMPLATES = {
     dist: {
@@ -111,6 +120,7 @@ export function createGroupHubController({
     let chatChannel = null;
     let subscribedGroup = '';
     let weatherSeq = 0;
+    let loadSeq = 0;
 
     function openPollModal() {
         if (pollOverlay) {
@@ -185,6 +195,23 @@ export function createGroupHubController({
         leaveGroupBtn.addEventListener('click', onLeaveGroup);
     }
 
+    if (detailsSubEl) {
+        const triggerDetailsMap = () => {
+            if (!detailsSubEl.classList.contains('has-map-link')) return;
+            const training = typeof getCurrentTraining === 'function' ? getCurrentTraining() : null;
+            if (!training) return;
+            notificationService.impact('light');
+            openTrainingMapsUrl(training);
+        };
+        detailsSubEl.addEventListener('click', triggerDetailsMap);
+        detailsSubEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                triggerDetailsMap();
+            }
+        });
+    }
+
     function scrollMessagesToBottom() {
         if (!messagesListEl) return;
         requestAnimationFrame(() => {
@@ -229,6 +256,7 @@ export function createGroupHubController({
                 cheerBtn.textContent = 'Apoiar';
                 cheerBtn.addEventListener('click', async () => {
                     cheerBtn.disabled = true;
+                    notificationService.impact('medium');
                     const res = await onSendCheer({ toUserId: r.userId, toName: r.name });
                     if (res?.ok) {
                         showToast(`Apoio enviado para ${firstName}.`, 2200, 'volt');
@@ -292,10 +320,34 @@ export function createGroupHubController({
             detailsTitleEl.textContent = title || 'SEM TREINO AGENDADO';
         }
         if (detailsSubEl) {
-            detailsSubEl.textContent =
+            const hasMapTarget = Boolean(
+                training?.location ||
+                    (training?.location_lat != null && training?.location_lng != null)
+            );
+            detailsSubEl.innerHTML = '';
+            const span = document.createElement('span');
+            span.textContent =
                 subtitleParts.length > 0
                     ? subtitleParts.join(' · ')
                     : 'Sem treino marcado de momento';
+            detailsSubEl.appendChild(span);
+
+            if (hasMapTarget) {
+                const pin = document.createElement('span');
+                pin.className = 'map-pin-inline';
+                pin.setAttribute('aria-hidden', 'true');
+                pin.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+                detailsSubEl.appendChild(pin);
+                detailsSubEl.classList.add('has-map-link');
+                detailsSubEl.setAttribute('role', 'button');
+                detailsSubEl.setAttribute('tabindex', '0');
+                detailsSubEl.setAttribute('title', 'Abrir direções no mapa');
+            } else {
+                detailsSubEl.classList.remove('has-map-link');
+                detailsSubEl.removeAttribute('role');
+                detailsSubEl.removeAttribute('tabindex');
+                detailsSubEl.removeAttribute('title');
+            }
         }
         if (detailsMissionEl) {
             if (training?.mission_text) {
@@ -306,11 +358,13 @@ export function createGroupHubController({
             }
         }
 
-        if (training?.location) {
+        if (training?.location || (training?.location_lat != null && training?.location_lng != null)) {
             const seq = ++weatherSeq;
             fetchTrainingWeather({
                 location: training.location,
-                scheduleTime: training.schedule_time
+                scheduleTime: training.schedule_time,
+                lat: training.location_lat,
+                lng: training.location_lng
             }).then((w) => {
                 if (seq === weatherSeq) renderWeather(w);
             });
@@ -467,29 +521,65 @@ export function createGroupHubController({
             return;
         }
 
+        const buckets = new Map();
         list.forEach((c) => {
-            const row = document.createElement('div');
-            row.className = 'group-item-row';
+            const rawPace = String(c.pace || '').toLowerCase();
+            const matched = PACE_TRAIN_GROUPS.find((g) => g.match(rawPace));
+            const key = matched ? matched.key : 'outro';
+            const label = matched ? matched.label : String(c.pace || 'Ritmo livre').split('(')[0].trim();
+            if (!buckets.has(key)) buckets.set(key, { key, label, members: [] });
+            buckets.get(key).members.push(c);
+        });
 
-            const left = document.createElement('div');
-            left.className = 'group-item-left';
+        const orderedKeys = [...PACE_TRAIN_GROUPS.map((g) => g.key), 'outro'];
+        orderedKeys.forEach((key) => {
+            const group = buckets.get(key);
+            if (!group || group.members.length === 0) return;
 
-            const avatar = document.createElement('div');
-            avatar.className = 'group-item-avatar';
-            avatar.textContent = getInitials(c.name);
+            const cluster = document.createElement('div');
+            cluster.className = 'group-pace-cluster';
 
-            const title = document.createElement('div');
-            title.className = 'group-item-title';
-            title.textContent = c.name || 'Atleta';
+            const head = document.createElement('div');
+            head.className = 'group-pace-cluster-head';
 
-            left.append(avatar, title);
+            const headLabel = document.createElement('span');
+            headLabel.className = 'group-pace-cluster-label';
+            headLabel.textContent = group.label;
 
-            const tag = document.createElement('span');
-            tag.className = 'group-item-tag';
-            tag.textContent = String(c.pace || 'Ritmo livre').split('(')[0].trim();
+            const headCount = document.createElement('span');
+            headCount.className = 'group-pace-cluster-count';
+            headCount.textContent =
+                group.members.length === 1 ? '1 corredor' : `${group.members.length} corredores`;
 
-            row.append(left, tag);
-            confirmedListEl.appendChild(row);
+            head.append(headLabel, headCount);
+            cluster.appendChild(head);
+
+            group.members.forEach((c) => {
+                const row = document.createElement('div');
+                row.className = 'group-item-row';
+
+                const left = document.createElement('div');
+                left.className = 'group-item-left';
+
+                const avatar = document.createElement('div');
+                avatar.className = 'group-item-avatar';
+                avatar.textContent = getInitials(c.name);
+
+                const title = document.createElement('div');
+                title.className = 'group-item-title';
+                title.textContent = c.name || 'Atleta';
+
+                left.append(avatar, title);
+
+                const tag = document.createElement('span');
+                tag.className = 'group-item-tag';
+                tag.textContent = String(c.pace || 'Ritmo livre').split('(')[0].trim();
+
+                row.append(left, tag);
+                cluster.appendChild(row);
+            });
+
+            confirmedListEl.appendChild(cluster);
         });
     }
 
@@ -731,6 +821,7 @@ export function createGroupHubController({
         const user = getCurrentUser();
         if (!user?.id || !supabase) return;
 
+        notificationService.impact('light');
         const prevVotes = [...pollVotes];
         upsertVoteInState({ poll_id: pollId, user_id: user.id, option_index: optionIndex });
 
@@ -912,6 +1003,7 @@ export function createGroupHubController({
             return;
         }
 
+        const myLoadSeq = ++loadSeq;
         subscribeChat(gCode);
 
         const [msgRes, pollsRes, checkinsRes, scheduleRes, membersRpcRes] = await Promise.allSettled([
@@ -919,13 +1011,13 @@ export function createGroupHubController({
                 .from('group_messages')
                 .select('id, group_code, user_id, author_name, body, created_at')
                 .eq('group_code', gCode)
-                .order('created_at', { ascending: true })
+                .order('created_at', { ascending: false })
                 .limit(80),
             supabase
                 .from('group_polls')
                 .select('id, group_code, user_id, author_name, question, options, created_at')
                 .eq('group_code', gCode)
-                .order('created_at', { ascending: true })
+                .order('created_at', { ascending: false })
                 .limit(25),
             supabase.from('checkins').select('name, pace').eq('group_code', gCode),
             supabase
@@ -936,14 +1028,16 @@ export function createGroupHubController({
             supabase.rpc('get_group_members')
         ]);
 
+        if (myLoadSeq !== loadSeq || getActiveGroupCode() !== gCode) return;
+
         messages =
             msgRes.status === 'fulfilled' && !msgRes.value.error && Array.isArray(msgRes.value.data)
-                ? msgRes.value.data
+                ? [...msgRes.value.data].reverse()
                 : [];
 
         polls =
             pollsRes.status === 'fulfilled' && !pollsRes.value.error && Array.isArray(pollsRes.value.data)
-                ? pollsRes.value.data
+                ? [...pollsRes.value.data].reverse()
                 : [];
 
         pollVotes = [];
@@ -953,6 +1047,7 @@ export function createGroupHubController({
                     .from('group_poll_votes')
                     .select('poll_id, user_id, option_index')
                     .in('poll_id', polls.map((p) => p.id));
+                if (myLoadSeq !== loadSeq || getActiveGroupCode() !== gCode) return;
                 if (!votesErr && Array.isArray(votesData)) {
                     pollVotes = votesData;
                 }

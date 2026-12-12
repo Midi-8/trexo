@@ -2,7 +2,7 @@
    VIEW: ATHLETE PROFILE HUB (NRC)
    ================================ */
 #view-profile {
-    background-color: var(--bg-primary);
+    background-color: transparent;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -12,11 +12,17 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     padding: 8px 20px calc(32px + var(--safe-bottom));
     display: flex;
     flex-direction: column;
     gap: 18px;
+}
+
+.profile-hub-content::-webkit-scrollbar {
+    display: none;
 }
 
 .profile-hero-card {

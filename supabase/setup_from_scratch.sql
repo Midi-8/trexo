@@ -9,6 +9,11 @@
 create table if not exists public.profiles (
     id uuid primary key references auth.users (id) on delete cascade,
     full_name text not null default 'Atleta',
+    first_name text not null default '',
+    last_name text not null default '',
+    nickname text not null default '',
+    nationality text not null default '',
+    birth_date date,
     avatar_url text not null default '',
     username text not null default '',
     height_cm integer check (height_cm is null or height_cm > 0),
@@ -17,7 +22,7 @@ create table if not exists public.profiles (
     athlete_level text not null default 'Iniciante',
     current_group_code text not null default '',
     role text not null default 'member' check (role in ('member', 'admin', 'owner', 'captain')),
-    avatar_config jsonb not null default '{"icon":"initials","color":"#0069F8","photoUrl":""}'::jsonb,
+    avatar_config jsonb not null default '{"icon":"initials","color":"#145EFF","photoUrl":""}'::jsonb,
     personal_records jsonb not null default '{}'::jsonb,
     shoes jsonb not null default '[]'::jsonb,
     created_at timestamptz not null default now()
@@ -74,13 +79,20 @@ create index if not exists group_members_group_role_idx
     on public.group_members (group_code, role);
 
 alter table public.profiles
-    add column if not exists avatar_config jsonb not null default '{"icon":"runner","color":"#00E8B2"}'::jsonb;
+    add column if not exists avatar_config jsonb not null default '{"icon":"runner","color":"#00D68F"}'::jsonb;
 
 alter table public.profiles
     add column if not exists personal_records jsonb not null default '{}'::jsonb;
 
 alter table public.profiles
     add column if not exists shoes jsonb not null default '[]'::jsonb;
+
+alter table public.profiles
+    add column if not exists first_name text not null default '',
+    add column if not exists last_name text not null default '',
+    add column if not exists nickname text not null default '',
+    add column if not exists nationality text not null default '',
+    add column if not exists birth_date date;
 
 create index if not exists profiles_group_code_idx
     on public.profiles (current_group_code);
@@ -107,6 +119,9 @@ create index if not exists checkins_group_date_idx
 
 create index if not exists checkins_user_id_idx
     on public.checkins (user_id);
+
+create index if not exists checkins_group_user_idx
+    on public.checkins (group_code, user_id);
 
 -- 3. ROULETTE SPINS (Realtime)
 create table if not exists public.roulette_spins (
@@ -141,6 +156,8 @@ create table if not exists public.trainings (
     mission_text text,
     torch_holder_name text,
     torch_updated_at timestamptz,
+    location_lat double precision,
+    location_lng double precision,
     updated_by uuid references auth.users (id) on delete set null,
     updated_at timestamptz not null default now()
 );
@@ -153,6 +170,10 @@ alter table public.trainings
 
 alter table public.trainings
     add column if not exists torch_updated_at timestamptz;
+
+alter table public.trainings
+    add column if not exists location_lat double precision,
+    add column if not exists location_lng double precision;
 
 -- 4B. GROUP SCHEDULE (Calendário semanal)
 create table if not exists public.group_schedule (
@@ -220,6 +241,9 @@ alter table public.posts
 
 create index if not exists posts_created_at_idx
     on public.posts (created_at desc);
+
+create index if not exists posts_group_created_idx
+    on public.posts (group_code, created_at desc);
 
 create table if not exists public.post_likes (
     post_id uuid not null references public.posts (id) on delete cascade,
@@ -339,10 +363,19 @@ begin
     end if;
 end $$;
 
--- 6. STORAGE BUCKET PÚBLICO (treximo-photos)
-insert into storage.buckets (id, name, public)
-values ('treximo-photos', 'treximo-photos', true)
-on conflict (id) do update set public = true;
+-- 6. STORAGE BUCKET PÚBLICO (treximo-photos, máx 5 MB, apenas imagens)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+    'treximo-photos',
+    'treximo-photos',
+    true,
+    5242880,
+    array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+    set public = true,
+        file_size_limit = 5242880,
+        allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
 
 drop policy if exists treximo_photos_public_read on storage.objects;
 create policy treximo_photos_public_read on storage.objects
@@ -356,6 +389,15 @@ create policy treximo_photos_auth_upload on storage.objects
     for insert
     to authenticated
     with check (
+        bucket_id = 'treximo-photos'
+        and (storage.foldername(name))[1] = (select auth.uid())::text
+    );
+
+drop policy if exists treximo_photos_delete_own on storage.objects;
+create policy treximo_photos_delete_own on storage.objects
+    for delete
+    to authenticated
+    using (
         bucket_id = 'treximo-photos'
         and (storage.foldername(name))[1] = (select auth.uid())::text
     );
@@ -890,7 +932,10 @@ create policy runs_select_same_group on public.runs
 drop policy if exists runs_insert_own on public.runs;
 create policy runs_insert_own on public.runs
     for insert to authenticated
-    with check (user_id is null or user_id = (select auth.uid()));
+    with check (
+        user_id = (select auth.uid())
+        and group_code = public.get_my_group_code()
+    );
 
 -- Posts, Likes & Comments
 drop policy if exists posts_select_auth on public.posts;
@@ -899,7 +944,16 @@ create policy posts_select_auth on public.posts
 
 drop policy if exists posts_insert_auth on public.posts;
 create policy posts_insert_auth on public.posts
-    for insert to authenticated with check (author_id is null or author_id = (select auth.uid()));
+    for insert to authenticated
+    with check (
+        author_id = (select auth.uid())
+        and group_code = public.get_my_group_code()
+        and photo_url ~* '^https?://'
+    );
+
+drop policy if exists posts_delete_own on public.posts;
+create policy posts_delete_own on public.posts
+    for delete to authenticated using (author_id = (select auth.uid()));
 
 drop policy if exists post_likes_own on public.post_likes;
 create policy post_likes_own on public.post_likes
@@ -914,7 +968,12 @@ create policy post_comments_select_auth on public.post_comments
 drop policy if exists post_comments_insert_auth on public.post_comments;
 create policy post_comments_insert_auth on public.post_comments
     for insert to authenticated
-    with check (user_id is null or user_id = (select auth.uid()));
+    with check (user_id = (select auth.uid()));
+
+drop policy if exists post_comments_delete_own on public.post_comments;
+create policy post_comments_delete_own on public.post_comments
+    for delete to authenticated
+    using (user_id = (select auth.uid()));
 
 -- Group Messages (Chat ao vivo do mesmo grupo)
 drop policy if exists group_messages_select_same_group on public.group_messages;
@@ -926,7 +985,7 @@ drop policy if exists group_messages_insert_same_group on public.group_messages;
 create policy group_messages_insert_same_group on public.group_messages
     for insert to authenticated
     with check (
-        (user_id is null or user_id = (select auth.uid()))
+        user_id = (select auth.uid())
         and group_code = public.get_my_group_code()
     );
 
@@ -945,7 +1004,7 @@ drop policy if exists group_polls_insert_same_group on public.group_polls;
 create policy group_polls_insert_same_group on public.group_polls
     for insert to authenticated
     with check (
-        (user_id is null or user_id = (select auth.uid()))
+        user_id = (select auth.uid())
         and group_code = public.get_my_group_code()
     );
 

@@ -1,24 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <!-- Exact MIDI8 8-style multicolor fade: Violet top-left, Blue bottom-left, Mint right -->
+    <!-- Official Aurora multicolor fade: Vivid Violet #A818FF, Cobalt Blue #145EFF, Mint #00D68F -->
     <linearGradient id="midi8Base" x1="88" y1="90" x2="430" y2="390" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#C015FF"/>
-      <stop offset="46%" stop-color="#0069F8"/>
-      <stop offset="100%" stop-color="#00E8B2"/>
+      <stop offset="0%" stop-color="#A818FF"/>
+      <stop offset="46%" stop-color="#145EFF"/>
+      <stop offset="100%" stop-color="#00D68F"/>
     </linearGradient>
     <radialGradient id="midi8Violet" cx="22%" cy="18%" r="55%">
-      <stop offset="0%" stop-color="#C015FF" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#C015FF" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#A818FF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#A818FF" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="midi8Blue" cx="34%" cy="84%" r="58%">
-      <stop offset="0%" stop-color="#0069F8" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#0069F8" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#145EFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#145EFF" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="midi8Mint" cx="84%" cy="46%" r="58%">
-      <stop offset="0%" stop-color="#00E8B2" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#00E8B2" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#00D68F" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#00D68F" stop-opacity="0"/>
     </radialGradient>
-    <!-- Pure, clean bold italic T matching the Trexo logo -->
     <clipPath id="tGlyph">
       <path d="M114 78 L442 78 L424 162 L308 162 L248 434 L154 434 L214 162 L96 162 Z"/>
     </clipPath>

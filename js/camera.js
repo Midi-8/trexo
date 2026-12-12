@@ -4,6 +4,7 @@ import { REQUEST_TIMEOUT_MS, withTimeout } from './supabase.js';
 import { showToast, updateOfflineSyncBadge } from './ui.js';
 import { incrementPhotosTakenCount } from './leaderboard.js';
 import { cameraService } from './services/cameraService.js';
+import { notificationService } from './services/notificationService.js';
 import { pickChallengePrompt, timerService } from './services/timerService.js';
 import { offlineQueueService } from './services/offlineQueueService.js';
 
@@ -29,6 +30,7 @@ export function createCameraController({
     const camShuffleMissionBtn = document.getElementById('camShuffleMissionBtn');
     const camShutterBtn = document.getElementById('camShutterBtn');
     const camFlashBtn = document.getElementById('camFlashBtn');
+    const camDualBtn = document.getElementById('camDualBtn');
     const camFlipBtn = document.getElementById('camFlipBtn');
     const camGalleryBtn = document.getElementById('camGalleryBtn');
     const camGalleryInput = document.getElementById('camGalleryInput');
@@ -38,9 +40,68 @@ export function createCameraController({
     const camLoadingText = camLoadingOverlay?.querySelector('p');
 
     let cameraStream = null;
+    let streamSessionSeq = 0;
     let currentFacingMode = 'environment';
     let isTorchOn = false;
+    let isDualMode = localStorage.getItem('trexo_cam_dual_v1') !== 'false';
     let isCapturing = false;
+
+    function syncDualBtnUI() {
+        if (!camDualBtn) return;
+        camDualBtn.classList.toggle('active', isDualMode);
+        camDualBtn.textContent = isDualMode ? '2x' : '1x';
+        camDualBtn.setAttribute('aria-pressed', String(isDualMode));
+    }
+
+    syncDualBtnUI();
+
+    if (camDualBtn) {
+        camDualBtn.addEventListener('click', () => {
+            if (isCapturing) return;
+            isDualMode = !isDualMode;
+            localStorage.setItem('trexo_cam_dual_v1', String(isDualMode));
+            syncDualBtnUI();
+            notificationService.impact('light');
+            showToast(isDualMode ? 'Câmara dupla ativada.' : 'Câmara simples ativada.', 1800, 'light');
+        });
+    }
+
+    async function captureSecondaryFrame(oppositeFacing) {
+        if (!cameraService.isStreamSupported() || !camVideoFeed || !camCanvas) return null;
+        let secondStream = null;
+        try {
+            secondStream = await withTimeout(
+                cameraService.openStream({ facingMode: oppositeFacing }),
+                2200,
+                'Timeout segunda câmara.'
+            );
+            camVideoFeed.srcObject = secondStream;
+            await new Promise((resolve) => {
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    setTimeout(resolve, 320);
+                };
+                if (camVideoFeed.readyState >= 2 && camVideoFeed.videoWidth > 0) {
+                    finish();
+                    return;
+                }
+                camVideoFeed.addEventListener('loadeddata', finish, { once: true });
+                setTimeout(finish, 1400);
+            });
+            if (camVideoFeed.videoWidth <= 0 || camVideoFeed.videoHeight <= 0) return null;
+            return await cameraService.captureVideoFrame(camVideoFeed, camCanvas, {
+                maxSide: 720,
+                quality: 0.82
+            });
+        } catch {
+            return null;
+        } finally {
+            cameraService.stopStream(secondStream);
+            if (camVideoFeed) camVideoFeed.srcObject = null;
+        }
+    }
 
     // Active BeReal capture session state
     let activeChallenge = pickChallengePrompt();
@@ -94,6 +155,7 @@ export function createCameraController({
     }
 
     function stopFeed() {
+        streamSessionSeq++;
         cameraService.stopStream(cameraStream);
         cameraStream = null;
         if (camVideoFeed) {
@@ -115,6 +177,7 @@ export function createCameraController({
     async function startFeed(facingMode = currentFacingMode) {
         if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');
         stopFeed();
+        const mySeq = streamSessionSeq;
 
         if (!cameraService.isStreamSupported()) {
             showToast('Sem acesso à câmara — podes usar o botão de Galeria.', 3500, 'light');
@@ -122,11 +185,17 @@ export function createCameraController({
         }
 
         try {
-            cameraStream = await cameraService.openStream({ facingMode });
+            const stream = await cameraService.openStream({ facingMode });
+            if (mySeq !== streamSessionSeq) {
+                cameraService.stopStream(stream);
+                return;
+            }
+            cameraStream = stream;
             if (camVideoFeed) {
                 camVideoFeed.srcObject = cameraStream;
             }
         } catch (err) {
+            if (mySeq !== streamSessionSeq) return;
             console.error('Erro ao aceder à câmara:', err);
             showToast('Câmara indisponível — usa o botão de Galeria em baixo.', 3500, 'light');
         }
@@ -424,6 +493,7 @@ export function createCameraController({
             if (isCapturing) return;
             isCapturing = true;
             camShutterBtn.disabled = true;
+            notificationService.impact('medium');
 
             if (camFlashOverlay) {
                 camFlashOverlay.classList.remove('hidden');
@@ -441,14 +511,29 @@ export function createCameraController({
                 try {
                     const hasLiveFrame =
                         camVideoFeed && camVideoFeed.videoWidth > 0 && camVideoFeed.videoHeight > 0;
-                    const { blob, dataUrl } =
+                    let captured =
                         !hasLiveFrame && cameraService.isNativeCameraAvailable()
                             ? await cameraService.captureNativePhoto({
                                   source: 'camera',
                                   facingMode: currentFacingMode
                               })
                             : await cameraService.captureVideoFrame(camVideoFeed, camCanvas);
-                    await enqueueAndProcessCapture({ blob, dataUrl });
+
+                    if (isDualMode && hasLiveFrame) {
+                        if (camLoadingText) camLoadingText.textContent = 'SEGUNDA CÂMARA...';
+                        const oppositeFacing = currentFacingMode === 'environment' ? 'user' : 'environment';
+                        stopFeed();
+                        const secondary = await captureSecondaryFrame(oppositeFacing);
+                        if (secondary?.dataUrl) {
+                            captured = await cameraService.composeDualFrame(
+                                captured.dataUrl,
+                                secondary.dataUrl,
+                                { mirrorSecondary: oppositeFacing === 'user' }
+                            );
+                        }
+                    }
+
+                    await enqueueAndProcessCapture(captured);
                 } catch (err) {
                     console.error('Erro na captura da câmara:', err);
                     if (camLoadingOverlay) camLoadingOverlay.classList.add('hidden');

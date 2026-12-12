@@ -8,7 +8,6 @@ import { showToast } from './ui.js';
 const AVATAR_STORAGE_KEY = 'trexo_avatar_config';
 const PRS_STORAGE_KEY = 'trexo_personal_records';
 const SHOES_STORAGE_KEY = 'trexo_shoes_v1';
-const THEME_STORAGE_KEY = 'trexo_theme_v2';
 
 export const AVATAR_ICONS = {
     initials: 'INICIAIS',
@@ -20,14 +19,14 @@ export const AVATAR_ICONS = {
 
 export const AVATAR_COLORS = [
     '#0B0F17',
-    '#0069F8',
-    '#C015FF',
-    '#00B894',
+    '#145EFF',
+    '#A818FF',
+    '#00D68F',
     '#475569',
     '#E11D48'
 ];
 
-const DEFAULT_AVATAR = { icon: 'initials', color: '#0069F8', photoUrl: '' };
+const DEFAULT_AVATAR = { icon: 'initials', color: '#145EFF', photoUrl: '' };
 const DEFAULT_PRS = { pr5k: '', pr10k: '', pr21k: '', pr42k: '' };
 
 function getNameInitials(name) {
@@ -130,6 +129,14 @@ export function renderAvatarInto(el, config, userName = '') {
 
 function cropSquareAvatarFile(file) {
     return new Promise((resolve, reject) => {
+        if (!file || (file.type && !file.type.startsWith('image/'))) {
+            reject(new Error('Seleciona uma imagem válida (JPG, PNG ou WebP).'));
+            return;
+        }
+        if (file.size && file.size > 15 * 1024 * 1024) {
+            reject(new Error('Imagem demasiado grande (máximo 15 MB).'));
+            return;
+        }
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
         reader.onload = () => {
@@ -160,24 +167,6 @@ function cropSquareAvatarFile(file) {
         };
         reader.readAsDataURL(file);
     });
-}
-
-export function initTheme() {
-    localStorage.removeItem('treximo_theme');
-    const saved = localStorage.getItem(THEME_STORAGE_KEY) || 'light';
-    applyTheme(saved, { persist: false });
-    return saved;
-}
-
-export function applyTheme(theme, { persist = true } = {}) {
-    const mode = theme === 'dark' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', mode);
-    if (persist) {
-        localStorage.setItem(THEME_STORAGE_KEY, mode);
-    }
-
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#0B0F17' : '#FAFAF9');
 }
 
 function getSavedPRs(profile) {
@@ -337,7 +326,6 @@ export function createProfileHubController({
     const toggleAvatarPickerBtn = document.getElementById('toggleAvatarPickerBtn');
     const avatarPickerBlock = document.getElementById('avatarPickerBlock');
     const hubLogoutBtn = document.getElementById('profileHubLogoutBtn');
-    const themeToggleBtn = document.getElementById('themeToggleBtn');
     const heroAvatarEl = document.getElementById('profileHubAvatar');
     const avatarPhotoBadgeBtn = document.getElementById('avatarPhotoBadgeBtn');
     const avatarPhotoInput = document.getElementById('avatarPhotoInput');
@@ -389,22 +377,6 @@ export function createProfileHubController({
     }
     if (hubLogoutBtn && typeof onLogout === 'function') {
         hubLogoutBtn.addEventListener('click', onLogout);
-    }
-
-    function syncThemeBtn() {
-        if (!themeToggleBtn) return;
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        themeToggleBtn.textContent = isDark ? 'Modo Claro' : 'Modo Escuro';
-    }
-
-    if (themeToggleBtn) {
-        syncThemeBtn();
-        themeToggleBtn.addEventListener('click', () => {
-            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            applyTheme(isDark ? 'light' : 'dark');
-            syncThemeBtn();
-            showToast(isDark ? 'Tema claro.' : 'Tema escuro.', 2000, 'light');
-        });
     }
 
     async function persistAvatar(nextConfig, { syncAvatarUrl = false } = {}) {
@@ -766,6 +738,15 @@ export function createProfileHubController({
         });
     }
 
+    function toLocalDateKey(dateObj) {
+        const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+        if (Number.isNaN(d.getTime())) return '';
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
     function renderWeeklyChart(runs) {
         if (!weeklyChartEl) return;
         const dayLabels = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -776,12 +757,12 @@ export function createProfileHubController({
         for (let offset = 6; offset >= 0; offset--) {
             const d = new Date(today);
             d.setDate(today.getDate() - offset);
-            const key = d.toISOString().slice(0, 10);
+            const key = toLocalDateKey(d);
             buckets.push({ key, label: dayLabels[d.getDay()], km: 0, isToday: offset === 0 });
         }
 
         (runs || []).forEach((r) => {
-            const k = new Date(r.createdAt).toISOString().slice(0, 10);
+            const k = toLocalDateKey(r.createdAt);
             const match = buckets.find((b) => b.key === k);
             if (match) match.km += Number(r.distanceKm) || 0;
         });

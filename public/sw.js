@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trexo-shell-v14';
+const CACHE_NAME = 'trexo-shell-v15';
 const APP_SHELL = [
     './',
     './index.html',
@@ -14,7 +14,10 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+        caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.addAll(APP_SHELL))
+            .catch(() => {})
     );
     self.skipWaiting();
 });
@@ -58,23 +61,52 @@ self.addEventListener('fetch', (event) => {
                 .then((response) => {
                     if (response && response.ok) {
                         const copy = response.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                        caches
+                            .open(CACHE_NAME)
+                            .then((cache) => cache.put(request, copy))
+                            .catch(() => {});
                     }
                     return response;
                 })
-                .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
+                .catch(() =>
+                    caches.match(request).then((cached) => cached || caches.match('./index.html'))
+                )
         );
         return;
     }
 
-    // Stale-while-revalidate for static bundled CSS/JS/image assets
+    // Cache-first for Vite content-hashed immutable bundles (/assets/name-HASH.js|css)
+    const isImmutableHashedAsset = /\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.(js|css)$/.test(url.pathname);
+    if (isImmutableHashedAsset) {
+        event.respondWith(
+            caches.match(request).then((cached) => {
+                if (cached) return cached;
+                return fetch(request).then((response) => {
+                    if (response && response.ok) {
+                        const copy = response.clone();
+                        caches
+                            .open(CACHE_NAME)
+                            .then((cache) => cache.put(request, copy))
+                            .catch(() => {});
+                    }
+                    return response;
+                });
+            })
+        );
+        return;
+    }
+
+    // Stale-while-revalidate for other static same-origin assets
     event.respondWith(
         caches.match(request).then((cached) => {
             const networkFetch = fetch(request)
                 .then((response) => {
                     if (response && response.ok) {
                         const copy = response.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                        caches
+                            .open(CACHE_NAME)
+                            .then((cache) => cache.put(request, copy))
+                            .catch(() => {});
                     }
                     return response;
                 })

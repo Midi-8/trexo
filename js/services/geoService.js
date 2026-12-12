@@ -80,6 +80,7 @@ export const geoService = {
                                 latitude: pos.coords.latitude,
                                 longitude: pos.coords.longitude,
                                 accuracy: pos.coords.accuracy ?? 10,
+                                speed: typeof pos.coords.speed === 'number' ? pos.coords.speed : null,
                                 timestamp: pos.timestamp || Date.now()
                             });
                         }
@@ -108,6 +109,7 @@ export const geoService = {
                     latitude: pos.coords.latitude,
                     longitude: pos.coords.longitude,
                     accuracy: pos.coords.accuracy,
+                    speed: typeof pos.coords.speed === 'number' ? pos.coords.speed : null,
                     timestamp: pos.timestamp || Date.now()
                 });
             },
@@ -115,6 +117,44 @@ export const geoService = {
             opts
         );
         return { type: 'web', id: webId };
+    },
+
+    async getCurrentPosition(options = {}) {
+        const opts = {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 15000,
+            ...options
+        };
+
+        if (isNativeApp()) {
+            const allowed = await this.ensurePermissions();
+            if (!allowed) throw new Error('Permissão de localização recusada.');
+            const Geolocation = await loadNativeGeo();
+            const pos = await Geolocation.getCurrentPosition(opts);
+            return {
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+                accuracy: pos.coords.accuracy ?? 10
+            };
+        }
+
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+            throw new Error('Geolocalização indisponível neste dispositivo.');
+        }
+
+        return new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(
+                (pos) =>
+                    resolve({
+                        latitude: pos.coords.latitude,
+                        longitude: pos.coords.longitude,
+                        accuracy: pos.coords.accuracy ?? 10
+                    }),
+                (err) => reject(err),
+                opts
+            );
+        });
     },
 
     clearWatch(handle) {

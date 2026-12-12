@@ -49,9 +49,9 @@ async function generateInviteStoryBlob(groupCode, inviteUrl) {
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, height);
     };
-    drawGlow(180, 140, 560, 'rgba(192, 21, 255, 0.20)', 'rgba(192, 21, 255, 0)');
-    drawGlow(540, 90, 560, 'rgba(0, 105, 248, 0.18)', 'rgba(0, 105, 248, 0)');
-    drawGlow(900, 150, 560, 'rgba(0, 232, 178, 0.20)', 'rgba(0, 232, 178, 0)');
+    drawGlow(180, 140, 560, 'rgba(168, 24, 255, 0.20)', 'rgba(168, 24, 255, 0)');
+    drawGlow(540, 90, 560, 'rgba(20, 94, 255, 0.18)', 'rgba(20, 94, 255, 0)');
+    drawGlow(900, 150, 560, 'rgba(0, 214, 143, 0.20)', 'rgba(0, 214, 143, 0)');
 
     // Centered italic "Trexo" wordmark with MIDI8 gradient on "T"
     ctx.font = 'italic 800 108px Inter, sans-serif';
@@ -64,9 +64,9 @@ async function generateInviteStoryBlob(groupCode, inviteUrl) {
     const wordY = 230;
 
     const tGrad = ctx.createLinearGradient(startX, wordY, startX + wT + 18, wordY + 96);
-    tGrad.addColorStop(0, '#C015FF');
-    tGrad.addColorStop(0.48, '#0069F8');
-    tGrad.addColorStop(1, '#00E8B2');
+    tGrad.addColorStop(0, '#A818FF');
+    tGrad.addColorStop(0.48, '#145EFF');
+    tGrad.addColorStop(1, '#00D68F');
     ctx.fillStyle = tGrad;
     ctx.fillText('T', startX, wordY);
     ctx.fillStyle = '#0B0F17';
@@ -118,9 +118,9 @@ async function generateInviteStoryBlob(groupCode, inviteUrl) {
     const pillY = qrY + 566;
     drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 46);
     const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
-    pillGrad.addColorStop(0, '#C015FF');
-    pillGrad.addColorStop(0.6, '#0069F8');
-    pillGrad.addColorStop(1, '#0092FF');
+    pillGrad.addColorStop(0, '#A818FF');
+    pillGrad.addColorStop(0.55, '#145EFF');
+    pillGrad.addColorStop(1, '#00D68F');
     ctx.fillStyle = pillGrad;
     ctx.fill();
 
